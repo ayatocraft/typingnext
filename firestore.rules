@@ -1,0 +1,45 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function me(uid) { return request.auth != null && request.auth.uid == uid; }
+    function cls(id) { return /databases/$(db)/documents/classes/$(id); }
+    function owns(id) { return request.auth != null && get(cls(id)).data.teacher == request.auth.uid; }
+    function memberOf(id) {
+      let m = get(/databases/$(db)/documents/members/$(request.auth.uid)).data;
+      return m.classId == id && m.released == false;
+    }
+    match /teachers/{uid} {
+      allow get: if me(uid);
+      allow create: if me(uid) && request.auth.token.firebase.sign_in_provider == 'google.com'
+        && request.resource.data.code == 'typingeduoption';
+    }
+    match /classes/{id} {
+      allow get: if request.auth != null;
+      allow list: if request.auth != null && resource.data.teacher == request.auth.uid;
+      allow create: if me(request.resource.data.teacher) && exists(/databases/$(db)/documents/teachers/$(request.auth.uid));
+      allow update: if me(resource.data.teacher) && request.resource.data.teacher == resource.data.teacher;
+      allow delete: if me(resource.data.teacher);
+      match /private/{d} { allow read, write: if owns(id); }
+      match /students/{sid} {
+        allow get: if me(sid) || owns(id);
+        allow list, delete: if owns(id);
+        allow create, update: if me(sid) && memberOf(id) && request.resource.data.name.size() <= 12;
+      }
+      match /results/{r} {
+        allow read, delete: if owns(id);
+        allow create: if memberOf(id) && request.resource.data.uid == request.auth.uid
+          && request.resource.data.score is int && request.resource.data.score >= 0 && request.resource.data.score <= 100000;
+      }
+    }
+    match /members/{uid} {
+      allow get: if me(uid) || owns(resource.data.classId);
+      allow create: if me(uid) && request.resource.data.released == false && exists(cls(request.resource.data.classId));
+      allow update: if me(uid) && (
+        (resource.data.released == true && request.resource.data.released == false) ||
+        (resource.data.released == false && request.resource.data.released == true
+          && request.resource.data.classId == resource.data.classId
+          && request.resource.data.proof == get(/databases/$(db)/documents/classes/$(resource.data.classId)/private/pass).data.hash));
+      allow delete: if owns(resource.data.classId);
+    }
+  }
+}

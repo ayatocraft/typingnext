@@ -1,0 +1,1848 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CYBER TYPE - 近未来タイピングゲーム</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preload" href="./key.mp3" as="audio" type="audio/mpeg">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&family=Noto+Sans+JP:wght@400;700;900&family=Orbitron:wght@600;800;900&family=JetBrains+Mono:wght@600;700;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --neon-primary: #00f0ff;
+            --neon-secondary: #a855f7;
+            --neon-accent: #ec4899;
+            --bg-dark: #060812;
+        }
+
+        body {
+            font-family: 'Inter', 'Noto Sans JP', sans-serif;
+            background-color: var(--bg-dark);
+            color: #f8fafc;
+            overflow-x: hidden;
+            min-height: 100vh;
+            user-select: none;
+        }
+
+        .font-orbitron {
+            font-family: 'Orbitron', sans-serif;
+        }
+
+        .font-mono-jp {
+            font-family: 'JetBrains Mono', 'Noto Sans JP', monospace;
+        }
+
+        /* 背景のサイバーグリッド＆動くオーブ */
+        .cyber-bg {
+            position: fixed;
+            inset: 0;
+            z-index: 0;
+            pointer-events: none;
+            background:
+                radial-gradient(circle at 15% 20%, rgba(0, 240, 255, 0.14), transparent 40%),
+                radial-gradient(circle at 85% 80%, rgba(168, 85, 247, 0.16), transparent 42%),
+                radial-gradient(circle at 50% 50%, rgba(236, 72, 153, 0.08), transparent 55%);
+        }
+
+        .cyber-grid {
+            position: fixed;
+            inset: 0;
+            z-index: 0;
+            pointer-events: none;
+            background-image:
+                linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+            background-size: 48px 48px;
+        }
+
+        /* グラスモーフィズムカード */
+        .glass-card {
+            background: rgba(15, 23, 42, 0.62);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+        }
+
+        /* ボタンホバー演出 */
+        .cyber-btn {
+            transition: transform 0.18s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+        }
+        .cyber-btn:hover {
+            transform: translateY(-3px);
+            border-color: rgba(0, 240, 255, 0.55);
+            box-shadow: 0 12px 30px rgba(0, 240, 255, 0.18);
+        }
+        .cyber-btn:active {
+            transform: translateY(0px) scale(0.98);
+        }
+
+        /* フィーバー演出 */
+        body.fever-1 #typing-card {
+            border-color: rgba(0, 240, 255, 0.65);
+            box-shadow: 0 0 38px rgba(0, 240, 255, 0.28);
+        }
+        body.fever-2 #typing-card {
+            border-color: rgba(236, 72, 153, 0.8);
+            box-shadow: 0 0 48px rgba(236, 72, 153, 0.38);
+        }
+
+        /* ローマ字ガイドの色分け */
+        .roma-typed {
+            color: #475569;
+        }
+        .roma-current {
+            color: #00f0ff;
+            text-shadow: 0 0 14px rgba(0, 240, 255, 0.85);
+            text-decoration: underline;
+            text-underline-offset: 6px;
+        }
+        .roma-untyped {
+            color: #e2e8f0;
+        }
+
+        /* ミス時のシェイクアニメーション */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            20% { transform: translateX(-10px); }
+            40% { transform: translateX(10px); }
+            60% { transform: translateX(-6px); }
+            80% { transform: translateX(6px); }
+        }
+        .shake {
+            animation: shake 0.22s ease-in-out;
+            border-color: rgba(244, 63, 94, 0.85) !important;
+            box-shadow: 0 0 35px rgba(244, 63, 94, 0.35) !important;
+        }
+        @keyframes keyHit { 0% { transform: scale(1); filter: brightness(1); } 45% { transform: scale(1.018); filter: brightness(1.35); } 100% { transform: scale(1); filter: brightness(1); } }
+        .key-hit { animation: keyHit 100ms ease-out; }
+
+        /* コンボ・ボーナス ポップアップ */
+        @keyframes comboPop {
+            0% { opacity: 0; transform: translate(-50%, 10px) scale(0.8); }
+            25% { opacity: 1; transform: translate(-50%, -8px) scale(1.08); }
+            100% { opacity: 0; transform: translate(-50%, -42px) scale(1); }
+        }
+        .combo-pop {
+            animation: comboPop 0.9s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+
+        #particle-canvas {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 30;
+        }
+
+        /* Material You / accessibility themes */
+        body.material-you { --neon-primary:#a8c7fa; --neon-secondary:#d0bcff; --neon-accent:#ffb4ab; --bg-dark:#101318; }
+        body.theme-light { --bg-dark:#f4f6fb; color:#18202b; }
+        body.theme-light .glass-card { background:rgba(255,255,255,.78); border-color:rgba(40,55,80,.16); box-shadow:0 12px 32px rgba(30,45,70,.12); }
+        body.theme-light .text-white { color:#172033 !important; }
+        body.theme-light .text-slate-300, body.theme-light .text-slate-400 { color:#526078 !important; }
+        body.theme-light .bg-slate-900\/60, body.theme-light .bg-slate-900\/70 { background:rgba(225,232,244,.8) !important; }
+        #exam-progress { height:8px; border-radius:99px; background:rgba(148,163,184,.2); overflow:hidden; }
+        #exam-progress > div { height:100%; width:0; background:linear-gradient(90deg,#22d3ee,#a78bfa); transition:width .15s; }
+        .exam-paper { width:100%; max-height:42vh; overflow:auto; padding:1.25rem; border-radius:1rem; background:rgba(2,6,23,.42); border:1px solid rgba(148,163,184,.25); font-size:clamp(1rem,2vw,1.25rem); line-height:2; letter-spacing:.04em; white-space:pre-wrap; user-select:text; }
+        .exam-paper .done { color:#64748b; } .exam-paper .current { color:#67e8f9; text-decoration:underline; text-underline-offset:5px; } .exam-paper .pending { color:#f8fafc; }
+        .settings-overlay { position:fixed; inset:0; z-index:60; background:rgba(0,0,0,.65); display:flex; align-items:center; justify-content:center; padding:1rem; }
+        .settings-overlay.hidden { display:none; }
+        .settings-panel { width:min(680px,100%); max-height:88vh; overflow:auto; }
+        .duel-lane { height:12px; border-radius:99px; background:rgba(148,163,184,.2); overflow:hidden; }
+        .duel-lane > div { height:100%; background:linear-gradient(90deg,#22d3ee,#a78bfa); }
+        @keyframes successBurst { 0%{transform:scale(.75);opacity:0} 45%{transform:scale(1.08);opacity:1} 100%{transform:scale(1);opacity:1} }
+        .success-burst { animation:successBurst .28s ease-out; }
+
+    </style>
+</head>
+<body class="flex flex-col items-center justify-center relative">
+    <!-- 背景エフェクト -->
+    <div class="cyber-bg"></div>
+    <div class="cyber-grid"></div>
+    <canvas id="particle-canvas"></canvas>
+
+    <!-- ヘッダーバー -->
+    <header class="w-full max-w-5xl px-4 py-4 flex items-center justify-between relative z-20">
+        <button onclick="goHome()" class="flex items-center gap-2.5 group">
+            <div class="w-9 h-9 rounded-xl flex items-center justify-center font-orbitron font-black text-slate-950 text-sm shadow-lg" style="background: linear-gradient(135deg, #00f0ff, #a855f7);">
+                CT
+            </div>
+            <div class="text-left">
+                <div class="font-orbitron font-black tracking-wider text-base sm:text-lg text-white leading-none">CYBER <span style="color: var(--neon-primary);">TYPE</span></div>
+                <div class="text-[10px] font-orbitron tracking-widest text-slate-400">NEXUS EDITION</div>
+            </div>
+        </button>
+
+        <div class="flex items-center gap-2">
+            <button onclick="openSettings()" class="w-9 h-9 rounded-xl glass-card text-sm" title="設定">⚙️</button>
+            <button onclick="cycleSoundStyle()" class="px-3 py-1.5 rounded-xl glass-card text-xs font-orbitron font-bold text-cyan-300 hover:text-white transition flex items-center gap-1.5">
+                <span>♪</span>
+                <span id="sound-style-label">CYBER</span>
+            </button>
+            <button id="mute-btn" onclick="toggleMute()" class="w-9 h-9 rounded-xl glass-card text-sm flex items-center justify-center hover:border-cyan-400/50 transition" title="ミュート切替">
+                🔊
+            </button>
+        </div>
+    </header>
+
+    <!-- メインコンテンツ -->
+    <main class="w-full max-w-5xl px-4 pb-10 flex-1 flex flex-col items-center justify-center relative z-10">
+
+        <!-- 1. ホーム画面 -->
+        <section id="screen-home" class="w-full flex flex-col items-center gap-6">
+            <!-- プレイヤープロフィールカード -->
+            <div class="w-full glass-card rounded-3xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div class="flex items-center gap-4">
+                    <div class="w-14 h-14 rounded-2xl flex items-center justify-center font-orbitron font-black text-xl text-slate-950 shadow-lg" style="background: linear-gradient(135deg, #00f0ff, #ec4899);">
+                        ⚡
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <span id="home-level" class="font-orbitron font-black text-lg text-cyan-400">LV.1</span>
+                            <span id="home-title" class="px-2 py-0.5 rounded-md text-[10px] font-orbitron font-bold bg-purple-500/20 text-purple-300 border border-purple-500/30">ROOKIE TYPER</span>
+                        </div>
+                        <div class="mt-2 w-48 sm:w-64 h-2.5 bg-slate-800/90 rounded-full overflow-hidden border border-white/10">
+                            <div id="home-xp-bar" class="h-full rounded-full transition-all duration-300" style="width: 0%; background: linear-gradient(90deg, #00f0ff, #a855f7);"></div>
+                        </div>
+                        <div id="home-xp-text" class="text-[11px] font-orbitron text-slate-400 mt-1">0 / 200 XP</div>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-6 border-t sm:border-t-0 sm:border-l border-white/10 pt-3 sm:pt-0 sm:pl-6">
+                    <div>
+                        <div class="text-[10px] font-orbitron text-slate-400 tracking-wider">BEST SCORE</div>
+                        <div id="home-best-score" class="font-orbitron font-black text-xl text-white">0</div>
+                    </div>
+                    <div>
+                        <div class="text-[10px] font-orbitron text-slate-400 tracking-wider">BEST WPM</div>
+                        <div id="home-best-wpm" class="font-orbitron font-black text-xl text-cyan-400">0</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- コース選択（タブ切り替え：ゲーム / 文章 / 英語 / 英文） -->
+            <div class="w-full flex flex-col gap-3">
+                <div class="flex flex-wrap items-center justify-center gap-2">
+                    <button onclick="selectCategory('game')" id="tab-game" class="px-4 py-2 rounded-xl glass-card text-xs font-orbitron font-bold text-slate-950 transition" style="background: var(--neon-primary);">🎮 ゲーム（従来）</button>
+                    <button onclick="selectCategory('sentence')" id="tab-sentence" class="px-4 py-2 rounded-xl glass-card text-xs font-orbitron font-bold text-slate-300 hover:text-white transition">📚 文章・教養</button>
+                    <button onclick="selectCategory('english')" id="tab-english" class="px-4 py-2 rounded-xl glass-card text-xs font-orbitron font-bold text-slate-300 hover:text-white transition">🔤 英単語</button>
+                    <button onclick="selectCategory('eng_sentence')" id="tab-eng_sentence" class="px-4 py-2 rounded-xl glass-card text-xs font-orbitron font-bold text-slate-300 hover:text-white transition">🌍 英文フレーズ</button>
+                    <button onclick="selectCategory('gauntlet')" id="tab-gauntlet" class="px-4 py-2 rounded-xl glass-card text-xs font-orbitron font-bold text-amber-300 hover:text-white transition border-amber-500/40">🏆 超腕試し</button>
+                    <button onclick="selectCategory('exam')" id="tab-exam" class="px-4 py-2 rounded-xl glass-card text-xs font-orbitron font-bold text-amber-300 hover:text-white transition">📜 検定</button>
+                    <button onclick="selectCategory('typetest')" id="tab-typetest" class="px-4 py-2 rounded-xl glass-card text-xs font-orbitron font-bold text-cyan-300 hover:text-white transition">⏱️ タイプテスト</button>
+                    <button onclick="selectCategory('duel')" id="tab-duel" class="px-4 py-2 rounded-xl glass-card text-xs font-orbitron font-bold text-pink-300 hover:text-white transition">⚔️ 対決</button>
+                    <button onclick="selectCategory('keytest')" id="tab-keytest" class="px-4 py-2 rounded-xl glass-card text-xs font-orbitron font-bold text-emerald-300 hover:text-white transition">⌨️ キーテスト</button>
+                </div>
+
+                <!-- ゲーム（従来）の4コース -->
+                <div id="cat-game" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 w-full">
+                    <button onclick="startGame('easy')" class="cyber-btn glass-card rounded-2xl p-5 text-left flex flex-col justify-between h-44 group">
+                        <div>
+                            <span class="inline-block px-2.5 py-0.5 rounded-md text-[10px] font-orbitron font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 mb-2">EASY</span>
+                            <h3 class="text-xl font-black text-white">初級</h3>
+                            <p class="text-xs text-slate-400 mt-1.5 leading-relaxed">短い単語や身近な言葉。ウォームアップに最適！</p>
+                        </div>
+                        <div class="flex items-center justify-between text-xs font-orbitron text-emerald-400 pt-2 border-t border-white/10">
+                            <span>60 SEC</span>
+                            <span class="group-hover:translate-x-1 transition">PLAY →</span>
+                        </div>
+                    </button>
+
+                    <button onclick="startGame('normal')" class="cyber-btn glass-card rounded-2xl p-5 text-left flex flex-col justify-between h-44 group">
+                        <div>
+                            <span class="inline-block px-2.5 py-0.5 rounded-md text-[10px] font-orbitron font-bold bg-cyan-500/20 text-cyan-400 border border-cyan-500/30 mb-2">NORMAL</span>
+                            <h3 class="text-xl font-black text-white">中級</h3>
+                            <p class="text-xs text-slate-400 mt-1.5 leading-relaxed">日常フレーズやことわざ。スピードと正確さを鍛えよう。</p>
+                        </div>
+                        <div class="flex items-center justify-between text-xs font-orbitron text-cyan-400 pt-2 border-t border-white/10">
+                            <span>60 SEC</span>
+                            <span class="group-hover:translate-x-1 transition">PLAY →</span>
+                        </div>
+                    </button>
+
+                    <button onclick="startGame('hard')" class="cyber-btn glass-card rounded-2xl p-5 text-left flex flex-col justify-between h-44 group">
+                        <div>
+                            <span class="inline-block px-2.5 py-0.5 rounded-md text-[10px] font-orbitron font-bold bg-purple-500/20 text-purple-400 border border-purple-500/30 mb-2">HARD</span>
+                            <h3 class="text-xl font-black text-white">上級</h3>
+                            <p class="text-xs text-slate-400 mt-1.5 leading-relaxed">長文や早口言葉、難しめの日本語に挑戦！</p>
+                        </div>
+                        <div class="flex items-center justify-between text-xs font-orbitron text-purple-400 pt-2 border-t border-white/10">
+                            <span>90 SEC</span>
+                            <span class="group-hover:translate-x-1 transition">PLAY →</span>
+                        </div>
+                    </button>
+
+                    <button onclick="startGame('survival')" class="cyber-btn glass-card rounded-2xl p-5 text-left flex flex-col justify-between h-44 group border-rose-500/30">
+                        <div>
+                            <span class="inline-block px-2.5 py-0.5 rounded-md text-[10px] font-orbitron font-bold bg-rose-500/20 text-rose-400 border border-rose-500/30 mb-2">SURVIVAL</span>
+                            <h3 class="text-xl font-black text-white">サバイバル</h3>
+                            <p class="text-xs text-slate-400 mt-1.5 leading-relaxed">1ミスor制限時間で即終了の限界挑戦エンドレスモード！</p>
+                        </div>
+                        <div class="flex items-center justify-between text-xs font-orbitron text-rose-400 pt-2 border-t border-white/10">
+                            <span>ENDLESS</span>
+                            <span class="group-hover:translate-x-1 transition">PLAY →</span>
+                        </div>
+                    </button>
+                </div>
+
+                <!-- 学習モード（文章・英語・英文） -->
+                <div id="cat-study" class="hidden grid-cols-1 gap-4 w-full">
+                    <button id="study-start-btn" onclick="startGame('sentence')" class="cyber-btn glass-card rounded-2xl p-6 text-left flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div>
+                            <span id="study-badge" class="inline-block px-2.5 py-0.5 rounded-md text-[10px] font-orbitron font-bold bg-amber-500/20 text-amber-400 border border-amber-500/30 mb-2">STUDY MODE</span>
+                            <h3 id="study-title" class="text-2xl font-black text-white">文章・教養モード</h3>
+                            <p id="study-desc" class="text-xs text-slate-300 mt-1.5 leading-relaxed">ことわざ・四字熟語・名言を意味と解説を見ながらタイピング！ノーミスクリアで秒数回復ボーナス付き。</p>
+                        </div>
+                        <div class="px-6 py-3 rounded-xl font-orbitron font-black text-slate-950 text-sm whitespace-nowrap text-center" style="background: var(--neon-primary);">
+                            START →
+                        </div>
+                    </button>
+                </div>
+            </div>
+
+            <p class="text-xs text-slate-500 mt-1 text-center">
+                ノーミスクリアで <strong class="text-cyan-400">+1.5〜2.5秒回復！</strong> • 柔軟なローマ字入力対応（し=si/shi、ち=ti/chi、つ=tu/tsu、ん=nn/n 等）
+            </p>
+        </section>
+
+        <section id="screen-duel" class="hidden w-full max-w-3xl flex flex-col gap-5">
+            <div class="glass-card rounded-3xl p-6 sm:p-8 w-full">
+                <div class="font-orbitron text-xs text-pink-300 tracking-widest">CYBER ARENA / DUEL</div>
+                <h2 class="text-3xl font-black mt-2">⚔️ タイピング対決</h2>
+                <p class="text-sm text-slate-400 mt-2">最大8人。ホストがルールを選び、参加者は8桁コードで入室します。</p>
+                <div class="grid sm:grid-cols-2 gap-4 mt-6">
+                    <label class="text-sm">ニックネーム<input id="duel-nickname" maxlength="12" class="mt-2 w-full rounded-xl p-3 bg-slate-900/70 border border-white/15 text-white" placeholder="プレイヤー名"></label>
+                    <label class="text-sm">ゲームルール<select id="duel-rule" class="mt-2 w-full rounded-xl p-3 bg-slate-900/70 border border-white/15 text-white"><option value="easy">初級スプリント</option><option value="normal">中級チャレンジ</option><option value="hard">上級チャレンジ</option><option value="gauntlet">超腕試し</option></select></label>
+                </div>
+                <div class="flex flex-wrap gap-3 mt-5"><button onclick="createDuelRoom()" class="cyber-btn rounded-xl px-5 py-3 font-bold text-slate-950" style="background:var(--neon-primary)">部屋を作成（ホスト）</button><button onclick="joinDuelRoom()" class="cyber-btn rounded-xl px-5 py-3 glass-card">コードで参加</button><button onclick="goHome()" class="rounded-xl px-5 py-3 glass-card">戻る</button></div>
+                <div id="duel-room-panel" class="hidden mt-6 rounded-2xl border border-pink-400/30 bg-pink-500/10 p-4">
+                    <div class="text-xs text-pink-200">ROOM CODE</div><div id="duel-room-code" class="font-orbitron text-4xl font-black tracking-[.25em] mt-1">00000000</div>
+                    <p id="duel-room-status" class="text-sm text-slate-300 mt-2">同じブラウザ内の別タブで参加テストができます。</p><div id="duel-player-list" class="mt-3 text-sm"></div>
+                    <button onclick="startDuelFromRoom()" class="mt-4 cyber-btn rounded-xl px-5 py-3 font-bold text-slate-950" style="background:var(--neon-primary)">ホストとして開始</button>
+                </div>
+                <p class="text-[11px] text-amber-300 mt-5">β版：現在の部屋共有は同一ブラウザ内（BroadcastChannel）向けです。別端末・インターネット対戦にはリアルタイムサーバーの接続設定が必要です。</p>
+            </div>
+        </section>
+
+        <!-- 2. カウントダウン画面 -->
+        <section id="screen-countdown" class="hidden w-full flex flex-col items-center justify-center min-h-[340px]">
+            <div class="font-orbitron text-xs tracking-[0.35em] text-cyan-400 mb-3">GET READY</div>
+            <div id="countdown-num" class="font-orbitron font-black text-8xl sm:text-9xl text-white drop-shadow-[0_0_28px_rgba(0,240,255,0.65)]">3</div>
+        </section>
+
+        <!-- 3. プレイ画面 -->
+        <section id="screen-play" class="hidden w-full flex flex-col gap-5">
+            <!-- ステータスバー -->
+            <div class="w-full grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div class="glass-card rounded-2xl px-4 py-3">
+                    <div class="text-[10px] font-orbitron text-slate-400 tracking-wider">SCORE</div>
+                    <div id="play-score" class="font-orbitron font-black text-xl sm:text-2xl text-white">0</div>
+                </div>
+                <div class="glass-card rounded-2xl px-4 py-3">
+                    <div class="text-[10px] font-orbitron text-slate-400 tracking-wider">COMBO</div>
+                    <div id="play-combo" class="font-orbitron font-black text-xl sm:text-2xl text-cyan-400">0</div>
+                </div>
+                <div class="glass-card rounded-2xl px-4 py-3">
+                    <div class="text-[10px] font-orbitron text-slate-400 tracking-wider">WPM</div>
+                    <div id="play-wpm" class="font-orbitron font-black text-xl sm:text-2xl text-purple-400">0</div>
+                </div>
+                <div class="glass-card rounded-2xl px-4 py-3">
+                    <div class="text-[10px] font-orbitron text-slate-400 tracking-wider">CLEARED</div>
+                    <div id="play-words" class="font-orbitron font-black text-xl sm:text-2xl text-emerald-400">0</div>
+                </div>
+            </div>
+
+            <!-- タイムバー -->
+            <div class="w-full flex items-center gap-3">
+                <div class="flex-1 h-3 bg-slate-800/90 rounded-full overflow-hidden border border-white/10">
+                    <div id="time-bar" class="h-full rounded-full transition-all duration-100" style="width: 100%; background: linear-gradient(90deg, #00f0ff, #a855f7, #ec4899);"></div>
+                </div>
+                <div class="font-orbitron font-black text-sm w-14 text-right text-cyan-300"><span id="time-text">60.0</span>s</div>
+            </div>
+
+            <div id="gauntlet-hud" class="hidden glass-card rounded-2xl p-4 w-full">
+                <div class="flex items-center justify-between"><div><div class="text-xs text-amber-300 font-bold">GAUNTLET PROGRESS</div><div id="gauntlet-stage-label" class="text-xl font-black">STAGE 1 / 4・基礎</div></div><div id="gauntlet-word-count" class="font-orbitron text-lg">0 / 16</div></div>
+                <div class="grid grid-cols-4 gap-2 mt-3"><div id="gauntlet-step-1" class="h-2 rounded-full bg-amber-400"></div><div id="gauntlet-step-2" class="h-2 rounded-full bg-slate-700"></div><div id="gauntlet-step-3" class="h-2 rounded-full bg-slate-700"></div><div id="gauntlet-step-4" class="h-2 rounded-full bg-slate-700"></div></div>
+            </div>
+            <div id="exam-hud" class="hidden glass-card rounded-2xl p-4 w-full">
+                <div class="flex flex-wrap items-center justify-between gap-2"><div><div class="text-xs text-amber-300 font-bold">模擬タイピング検定</div><div id="exam-grade-label" class="text-2xl font-black">2級 相当</div></div><div class="text-right"><div class="text-xs text-slate-400">進捗</div><div id="exam-char-progress" class="font-orbitron text-xl">0 / 0 字</div></div></div>
+                <div id="exam-progress" class="mt-3"><div id="exam-progress-bar"></div></div>
+                <div id="exam-paper" class="exam-paper mt-4"></div>
+                <p class="text-xs text-slate-400 mt-2">句読点・記号・数字も含め、表示された文章をそのまま入力してください。</p>
+                <textarea id="exam-input" rows="2" class="mt-3 w-full rounded-xl p-3 bg-slate-900/80 border border-cyan-400/30 text-white" placeholder="ここをクリックして、日本語IMEで文章を入力…" autocomplete="off" spellcheck="false"></textarea>
+            </div>
+            <!-- メインタイピングエリア -->
+            <div id="typing-card" class="glass-card rounded-3xl w-full p-8 sm:p-12 flex flex-col items-center justify-center min-h-[280px] relative overflow-hidden transition-transform duration-75">
+                <div id="word-kana" class="text-lg sm:text-xl font-bold text-slate-300 tracking-widest mb-1"></div>
+                <div id="word-display" class="text-3xl sm:text-5xl font-black text-white tracking-wide text-center leading-tight mb-5"></div>
+                <div id="word-roma" class="font-mono-jp text-2xl sm:text-3xl font-bold tracking-[0.12em] text-center break-all px-4"></div>
+                <div id="word-meaning" class="hidden mt-5 px-4 py-2 rounded-xl bg-slate-900/70 border border-cyan-500/30 text-sm text-cyan-200 font-bold text-center max-w-2xl"></div>
+                <div id="keytest-panel" class="hidden mt-5 text-center">
+                    <div class="font-orbitron text-5xl sm:text-7xl font-black text-emerald-300" id="keytest-count">0</div>
+                    <div class="text-xs tracking-widest text-slate-400 mt-2">KEY PRESSES</div>
+                    <div id="keytest-last" class="font-mono-jp text-2xl text-cyan-200 mt-4">キー入力を待っています...</div>
+                    <div id="keytest-unique" class="text-xs text-slate-400 mt-2">検出キー数：0</div>
+                </div>
+            </div>
+
+            <div class="flex items-center justify-between text-xs text-slate-500 px-1">
+                <span>ESC キーでホームに戻る</span>
+                <span>ノーミスでクリアすると秒数回復ボーナス！</span>
+            </div>
+        </section>
+
+        <!-- 4. リザルト画面 -->
+        <section id="screen-result" class="hidden w-full max-w-2xl flex flex-col items-center gap-5">
+            <div class="glass-card rounded-3xl w-full p-6 sm:p-8 flex flex-col items-center text-center gap-4">
+                <div class="font-orbitron text-xs tracking-[0.3em] text-cyan-400">RESULT</div>
+                <div id="result-rank" class="font-orbitron font-black text-7xl sm:text-8xl text-white drop-shadow-[0_0_24px_rgba(0,240,255,0.65)]">S</div>
+                <div id="result-grade" class="hidden px-4 py-1.5 rounded-full bg-amber-500/20 border border-amber-400/50 font-black text-sm text-amber-300 tracking-wider"></div>
+
+                <div id="result-levelup" class="hidden px-4 py-1.5 rounded-full bg-gradient-to-r from-cyan-500/30 to-pink-500/30 border border-cyan-400/60 font-orbitron font-black text-xs text-cyan-200 tracking-wider">
+                    ★ LEVEL UP! ★
+                </div>
+
+                <div class="w-full grid grid-cols-2 sm:grid-cols-4 gap-3 mt-2">
+                    <div class="bg-slate-900/60 border border-white/10 rounded-2xl p-3">
+                        <div class="text-[10px] font-orbitron text-slate-400">SCORE</div>
+                        <div id="result-score" class="font-orbitron font-black text-lg text-white">0</div>
+                    </div>
+                    <div class="bg-slate-900/60 border border-white/10 rounded-2xl p-3">
+                        <div class="text-[10px] font-orbitron text-slate-400">WPM</div>
+                        <div id="result-wpm" class="font-orbitron font-black text-lg text-cyan-400">0</div>
+                    </div>
+                    <div class="bg-slate-900/60 border border-white/10 rounded-2xl p-3">
+                        <div class="text-[10px] font-orbitron text-slate-400">ACCURACY</div>
+                        <div id="result-acc" class="font-orbitron font-black text-lg text-emerald-400">100%</div>
+                    </div>
+                    <div class="bg-slate-900/60 border border-white/10 rounded-2xl p-3">
+                        <div class="text-[10px] font-orbitron text-slate-400">MAX COMBO</div>
+                        <div id="result-combo" class="font-orbitron font-black text-lg text-purple-400">0</div>
+                    </div>
+                </div>
+
+                <div class="w-full grid grid-cols-2 sm:grid-cols-3 gap-3 mt-2">
+                    <div class="bg-slate-900/60 border border-white/10 rounded-2xl p-3"><div class="text-[10px] text-slate-400">総打鍵数</div><div id="result-total-keys" class="font-orbitron text-lg">0</div></div>
+                    <div class="bg-slate-900/60 border border-white/10 rounded-2xl p-3"><div class="text-[10px] text-slate-400">正解タイプ数</div><div id="result-correct-keys" class="font-orbitron text-lg">0 / 0</div></div>
+                    <div class="bg-slate-900/60 border border-white/10 rounded-2xl p-3"><div class="text-[10px] text-slate-400">ミスタイプ率</div><div id="result-miss-rate" class="font-orbitron text-lg">0%</div></div>
+                    <div class="bg-slate-900/60 border border-white/10 rounded-2xl p-3"><div class="text-[10px] text-slate-400">速度</div><div id="result-keys-sec" class="font-orbitron text-lg">0.00 key/s</div></div>
+                    <div class="bg-slate-900/60 border border-white/10 rounded-2xl p-3"><div class="text-[10px] text-slate-400">プレイ時間</div><div id="result-duration" class="font-orbitron text-lg">0:00</div></div>
+                    <div class="bg-slate-900/60 border border-white/10 rounded-2xl p-3"><div class="text-[10px] text-slate-400">入力文字数</div><div id="result-chars" class="font-orbitron text-lg">0</div></div>
+                </div>
+                <div class="flex items-center justify-center gap-4 text-xs font-orbitron text-slate-300 mt-1">
+                    <span id="result-xp" class="text-cyan-400 font-bold">+0 XP</span>
+                    <span>•</span>
+                    <span id="result-level" class="text-white font-bold">LV.1</span>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-center gap-3 mt-4 w-full">
+                    <button onclick="retryGame()" class="cyber-btn flex-1 min-w-[160px] py-3.5 rounded-xl font-orbitron font-black text-slate-950 text-sm" style="background: linear-gradient(135deg, #00f0ff, #a855f7);">
+                        RETRY
+                    </button>
+                    <button onclick="goHome()" class="cyber-btn flex-1 min-w-[160px] py-3.5 rounded-xl glass-card font-orbitron font-bold text-white text-sm">
+                        HOME
+                    </button>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <div id="settings-overlay" class="settings-overlay hidden" role="dialog" aria-modal="true" aria-label="設定">
+      <div class="settings-panel glass-card rounded-3xl p-6">
+        <div class="flex items-center justify-between"><h2 class="text-2xl font-black">⚙️ 設定</h2><button onclick="closeSettings()" class="rounded-xl px-3 py-2 glass-card">閉じる ✕</button></div>
+        <div class="mt-5 grid sm:grid-cols-2 gap-4">
+          <label class="text-sm">テーマ<select id="theme-select" onchange="applyThemeSettings()" class="mt-2 w-full rounded-xl p-3 bg-slate-900 text-white"><option value="system">デバイスに同期</option><option value="dark">ダーク</option><option value="light">ライト</option></select></label>
+          <label class="flex items-center gap-3 text-sm"><input id="material-you-toggle" type="checkbox" onchange="applyThemeSettings()"> Material You UIを有効化</label>
+        </div>
+        <hr class="border-white/10 my-5"><h3 class="font-bold text-lg">🏫 教育管理オプション</h3>
+        <p class="text-xs text-slate-400 mt-1">学校・教室での利用時間とモードを管理するためのローカル試作です。</p>
+        <div class="mt-3 flex flex-wrap gap-2"><input id="edu-product-code" class="flex-1 min-w-[180px] rounded-xl p-3 bg-slate-900 text-white" placeholder="プロダクトコード"><button onclick="activateEducationOption()" class="rounded-xl px-4 py-3" style="background:var(--neon-primary);color:#111">有効化</button></div>
+        <div id="edu-role-panel" class="hidden mt-4 rounded-2xl bg-slate-900/50 p-4"><p class="text-sm">利用者区分を選択</p><div class="flex gap-2 mt-3"><button onclick="openTeacherConsole()" class="rounded-xl px-4 py-2 glass-card">先生</button><button onclick="openStudentJoin()" class="rounded-xl px-4 py-2 glass-card">生徒</button></div></div>
+        <div id="teacher-console" class="hidden mt-4 rounded-2xl bg-slate-900/50 p-4"><h4 class="font-bold">先生用 管理コンソール</h4><p class="text-xs text-slate-400 mt-1">生徒に配布する16桁コード</p><div id="teacher-class-code" class="font-orbitron text-2xl tracking-widest my-2">未発行</div><button onclick="generateClassCode()" class="rounded-xl px-3 py-2 glass-card">16桁コードを発行</button>
+          <div class="grid sm:grid-cols-2 gap-3 mt-4"><label class="text-xs">利用可能モード<select id="edu-modes" multiple class="mt-1 w-full h-28 rounded-xl bg-slate-800 text-white p-2"><option value="easy">初級</option><option value="normal">中級</option><option value="hard">上級</option><option value="sentence">文章</option><option value="typetest">タイプテスト</option><option value="exam">検定</option></select></label><label class="text-xs">1日の利用可能時間（分）<input id="edu-minutes" type="number" min="1" max="480" value="30" class="mt-1 w-full rounded-xl bg-slate-800 text-white p-3"></label></div>
+          <label class="block text-xs mt-3">管理パスワード<input id="edu-password" type="password" class="mt-1 w-full rounded-xl bg-slate-800 text-white p-3" placeholder="終了・設定変更用"></label><button onclick="saveTeacherSettings()" class="mt-3 rounded-xl px-4 py-2" style="background:var(--neon-primary);color:#111">設定を保存</button>
+        </div>
+        <div id="student-join-panel" class="hidden mt-4 rounded-2xl bg-slate-900/50 p-4"><h4 class="font-bold">生徒用</h4><input id="student-class-code" maxlength="16" inputmode="numeric" class="mt-2 w-full rounded-xl bg-slate-800 text-white p-3" placeholder="先生の16桁コード"><button onclick="joinClassroom()" class="mt-2 rounded-xl px-4 py-2" style="background:var(--neon-primary);color:#111">管理を開始</button><div id="student-class-status" class="text-xs text-slate-300 mt-2"></div><input id="student-exit-password" type="password" class="mt-3 w-full rounded-xl bg-slate-800 text-white p-3" placeholder="先生が設定したパスワード"><button onclick="leaveClassroom()" class="mt-2 rounded-xl px-4 py-2 glass-card">管理を終了</button></div>
+        <p class="text-[11px] text-amber-300 mt-4">注意：ブラウザ内だけのSHA-256照合・localStorage管理は、コードや設定を解析・変更できるため本格的な学校管理のセキュリティにはなりません。実運用にはサーバー側認証と管理者アカウントが必要です。</p>
+      </div>
+    </div>
+    <script>
+        /* =========================================================
+           1. 単語データベース（ゲーム・文章・英単語・英文）
+           ========================================================= */
+        const WORD_BANK = {
+            easy: [
+                { display: "こんにちは", kana: "こんにちは" },
+                { display: "ありがとう", kana: "ありがとう" },
+                { display: "猫", kana: "ねこ" },
+                { display: "犬", kana: "いぬ" },
+                { display: "桜", kana: "さくら" },
+                { display: "青空", kana: "あおぞら" },
+                { display: "音楽", kana: "おんがく" },
+                { display: "ゲーム", kana: "げーむ" },
+                { display: "コーヒー", kana: "こーひー" },
+                { display: "寿司", kana: "すし" },
+                { display: "ラーメン", kana: "らーめん" },
+                { display: "富士山", kana: "ふじさん" },
+                { display: "新幹線", kana: "しんかんせん" },
+                { display: "パソコン", kana: "ぱそこん" },
+                { display: "スマイル", kana: "すまいる" },
+                { display: "未来", kana: "みらい" },
+                { display: "花火", kana: "はなび" },
+                { display: "宇宙", kana: "うちゅう" },
+                { display: "夏休み", kana: "なつやすみ" },
+                { display: "チョコレート", kana: "ちょこれーと" },
+                { display: "スマートフォン", kana: "すまーとふぉん" },
+                { display: "虹", kana: "にじ" },
+                { display: "星", kana: "ほし" },
+                { display: "冒険", kana: "ぼうけん" },
+                { display: "たこ焼き", kana: "たこやき" },
+                { display: "おにぎり", kana: "おにぎり" },
+                { display: "カレーライス", kana: "かれーらいす" },
+                { display: "ハンバーグ", kana: "はんばーぐ" },
+                { display: "アイスクリーム", kana: "あいすくりーむ" },
+                { display: "プリン", kana: "ぷりん" },
+                { display: "自転車", kana: "じてんしゃ" },
+                { display: "飛行機", kana: "ひこうき" },
+                { display: "水族館", kana: "すいぞくかん" },
+                { display: "遊園地", kana: "ゆうえんち" },
+                { display: "映画館", kana: "えいがかん" },
+                { display: "図書館", kana: "としょかん" },
+                { display: "誕生日", kana: "たんじょうび" },
+                { display: "クリスマス", kana: "くりすます" },
+                { display: "お正月", kana: "おしょうがつ" },
+                { display: "ペンギン", kana: "ぺんぎん" },
+                { display: "パンダ", kana: "ぱんだ" },
+                { display: "イルカ", kana: "いるか" },
+                { display: "ひまわり", kana: "ひまわり" },
+                { display: "たんぽぽ", kana: "たんぽぽ" },
+                { display: "ダイヤモンド", kana: "だいやもんど" },
+                { display: "キーボード", kana: "きーぼーど" },
+                { display: "ヘッドホン", kana: "へっどほん" },
+                { display: "スニーカー", kana: "すにーかー" },
+                { display: "チョコレートパフェ", kana: "ちょこれーとぱふぇ" },
+                { display: "ドーナツ", kana: "どーなつ" },
+                { display: "パンケーキ", kana: "ぱんけーき" },
+                { display: "クレープ", kana: "くれーぷ" },
+                { display: "メロンパン", kana: "めろんぱん" },
+                { display: "りんご", kana: "りんご" },
+                { display: "みかん", kana: "みかん" },
+                { display: "いちご", kana: "いちご" },
+                { display: "ぶどう", kana: "ぶどう" },
+                { display: "すいか", kana: "すいか" },
+                { display: "ハムスター", kana: "はむすたー" },
+                { display: "うさぎ", kana: "うさぎ" },
+                { display: "ライオン", kana: "らいおん" },
+                { display: "キリン", kana: "きりん" },
+                { display: "象", kana: "ぞう" },
+                { display: "新幹線", kana: "しんかんせん" },
+                { display: "カメラ", kana: "かめら" },
+                { display: "時計", kana: "とけい" },
+                { display: "ノート", kana: "のーと" },
+                { display: "えんぴつ", kana: "えんぴつ" },
+                { display: "太陽", kana: "たいよう" },
+                { display: "月", kana: "つき" },
+                { display: "海", kana: "うみ" },
+                { display: "山", kana: "やま" },
+                { display: "温泉", kana: "おんせん" },
+                { display: "まつり", kana: "まつり" },
+                { display: "忍者", kana: "にんじゃ" },
+                { display: "サムライ", kana: "さむらい" }
+            ],
+            normal: [
+                { display: "継続は力なり", kana: "けいぞくはちからなり" },
+                { display: "猿も木から落ちる", kana: "さるもきからおちる" },
+                { display: "石の上にも三年", kana: "いしのうえにもさんねん" },
+                { display: "一期一会", kana: "いちごいちえ" },
+                { display: "光陰矢の如し", kana: "こういんやのごとし" },
+                { display: "サイバーパンクの世界", kana: "さいばーぱんくのせかい" },
+                { display: "明日は明日の風が吹く", kana: "あしたはあしたのかぜがふく" },
+                { display: "キーボードを叩く音", kana: "きーぼーどをたたくおと" },
+                { display: "人工知能の進化", kana: "じんこうちのうのしんか" },
+                { display: "犬も歩けば棒に当たる", kana: "いぬもあるけばぼうにあたる" },
+                { display: "花より団子", kana: "はなよりだんご" },
+                { display: "七転び八起き", kana: "ななころびやおき" },
+                { display: "今日はいい天気ですね", kana: "きょうはいいてんきですね" },
+                { display: "プログラミングを楽しむ", kana: "ぷろぐらみんぐをたのしむ" },
+                { display: "ネオン輝く夜の街", kana: "ねおんかがやくよるのまち" },
+                { display: "塵も積もれば山となる", kana: "ちりもつもればやまとなる" },
+                { display: "虎穴に入らずんば虎子を得ず", kana: "こけつにいらずんばこじをえず" },
+                { display: "笑う門には福来る", kana: "わらうかどにはふくきたる" },
+                { display: "早起きは三文の徳", kana: "はやおきはさんもんのとく" },
+                { display: "急がば回れ", kana: "いそがばまわれ" },
+                { display: "温故知新", kana: "おんこちしん" },
+                { display: "一石二鳥", kana: "いっせきにちょう" },
+                { display: "十人十色", kana: "じゅうにんといろ" },
+                { display: "明鏡止水", kana: "めいきょうしすい" },
+                { display: "以心伝心", kana: "いしんでんしん" },
+                { display: "雨降って地固まる", kana: "あめふってじかたまる" },
+                { display: "二兎を追う者は一兎をも得ず", kana: "にとをおうものはいっとをもえず" },
+                { display: "思い立ったが吉日", kana: "おもいたったがきちじつ" },
+                { display: "案ずるより産むが易し", kana: "あんずるよりうむがやすし" },
+                { display: "好きこそ物の上手なれ", kana: "すきこそもののじょうずなれ" },
+                { display: "能ある鷹は爪を隠す", kana: "のうあるたかはつめをかくす" },
+                { display: "井の中の蛙大海を知らず", kana: "いのなかのかわずたいかいをしらず" },
+                { display: "蛙の子は蛙", kana: "かえるのこはかえる" },
+                { display: "灯台下暗し", kana: "とうだいもとくらし" },
+                { display: "時は金なり", kana: "ときはかねなり" },
+                { display: "郷に入っては郷に従え", kana: "ごうにいってはごうにしたがえ" },
+                { display: "百聞は一見に如かず", kana: "ひゃくぶんはいっけんにしかず" },
+                { display: "鉄は熱いうちに打て", kana: "てつはあついうちにうて" },
+                { display: "逃した魚は大きい", kana: "にがしたさかなはおおきい" },
+                { display: "情けは人の為ならず", kana: "なさけはひとのためならず" },
+                { display: "急いては事を仕損じる", kana: "せいてはことをしそんじる" },
+                { display: "住めば都", kana: "すめばみやこ" },
+                { display: "備えあれば憂いなし", kana: "そなえあればうれいなし" },
+                { display: "弘法も筆の誤り", kana: "こうぼうもふでのあやまり" },
+                { display: "二階から目薬", kana: "にかいからめぐすり" },
+                { display: "雲外蒼天", kana: "うんがいそうてん" },
+                { display: "日進月歩", kana: "にっしんげっぽ" },
+                { display: "森羅万象", kana: "しんらばんしょう" },
+                { display: "有言実行", kana: "ゆうげんじっこう" },
+                { display: "不言実行", kana: "ふげんじっこう" },
+                { display: "電脳世界への扉を開く", kana: "でんのうせかいへのとびらをひらく" },
+                { display: "今日も最高の1日にしよう", kana: "きょうもさいこうのいちにちにしよう" }
+            ],
+            hard: [
+                { display: "生麦生米生卵", kana: "なまむぎなまごめなまたまご" },
+                { display: "東京特許許可局", kana: "とうきょうとっきょきょかきょく" },
+                { display: "隣の客はよく柿食う客だ", kana: "となりのきゃくはよくかきくうきゃくだ" },
+                { display: "赤パジャマ黄パジャマ青パジャマ", kana: "あかぱじゃまきぱじゃまあおぱじゃま" },
+                { display: "坊主が屏風に上手に坊主の絵を描いた", kana: "ぼうずがびょうぶにじょうずにぼうずのえをかいた" },
+                { display: "すももも桃も桃のうち", kana: "すもももももももものうち" },
+                { display: "光速で駆け抜ける電脳空間のランナー", kana: "こうそくでかけぬけるでんのうくうかんのらんなー" },
+                { display: "急がば回れと言いますが急ぎたい時もある", kana: "いそがばまわれといいますがすぎたいときもある" },
+                { display: "新進気鋭のクリエイターたちが集まる場所", kana: "しんしんきえいのくりえいたーたちがあつまるばしょ" },
+                { display: "バスガス爆発バスガス爆発", kana: "ばすがすばくはつばすがすばくはつ" },
+                { display: "蛙ぴょこぴょこ三ぴょこぴょこ", kana: "かえるぴょこぴょこみぴょこぴょこ" },
+                { display: "究極のタイピングスキルを今ここに証明せよ", kana: "きゅうきょくのたいぴんぐすきるをいまここにしょうめいせよ" },
+                { display: "新春シャンソンショー", kana: "しんしゅんしゃんそんしょー" },
+                { display: "老若男女が楽しめるエンターテインメント", kana: "ろうにゃくなんにょがたのしめるえんたーていんめんと" },
+                { display: "右耳にミニニキビ左耳にミニニキビ", kana: "みぎみみにみににきびひだりみみにみににきび" },
+                { display: "魔術師が魔術修行中に魔術にハマった", kana: "まじゅつしがまじゅつしゅぎょうちゅうにまじゅつにはまった" },
+                { display: "青巻紙赤巻紙黄巻紙", kana: "あおまきがみあかまきがみきまきがみ" },
+                { display: "竹垣に竹立てかけたのは竹立てかけたかったから", kana: "たけがきにたけたてかけたのはたけたてかけたかったから" },
+                { display: "炙りカルビ炙りカルビ炙りカルビ", kana: "あぶりかるびあぶりかるびあぶりかるび" },
+                { display: "きゃりーぱみゅぱみゅみぴゃみゅぱみゅ", kana: "きゃりーぱみゅぱみゅみぴゃみゅぱみゅ" },
+                { display: "高速道路を走るときは安全運転を心がけよう", kana: "こうそくどうろをはしるときはあんぜんうんてんをこころがけよう" },
+                { display: "肩叩き機で肩を叩きながら叩かれる感覚", kana: "かたたたききでかたをたたきながらたたかれるかんかく" },
+                { display: "左折車線から右折車線へ車線変更は禁止", kana: "させつしゃせんからうせつしゃせんへしゃせんへんこうはきんし" },
+                { display: "隣の竹垣に竹立てかけたのは竹立てかけたかったから", kana: "となりのたけがきにたけたてかけたのはたけたてかけたかったから" },
+                { display: "東京特許許可局局長今日急遽休暇許可却下", kana: "とうきょうとっきょきょかきょくきょくちょうきょうきゅうきょきゅうかきょかきゃっか" },
+                { display: "サイバー空間を光速で駆け抜けるタイピングマスター", kana: "さいばーくうかんをこうそくでかけぬけるたいぴんぐますたー" },
+                { display: "毎日少しずつ練習することで確実にスピードは上がる", kana: "まいにちすこしずつれんしゅうすることでかくじつにすぴーどはあがる" },
+                { display: "プログラミングとデザインの融合が新しい体験を生み出す", kana: "ぷろぐらみんぐとでざいんのゆうごうがあたらしいたいけんをうみだす" }
+            ],
+            sentence: [
+                { display: "温故知新", kana: "おんこちしん", meaning: "昔のことをよく学び、そこから新しい知識や道理を見つけること" },
+                { display: "一期一会", kana: "いちごいちえ", meaning: "一生に一度だけの出会い。その機会を大切にすること" },
+                { display: "一石二鳥", kana: "いっせきにちょう", meaning: "一つの行動で、二つの利益を得ること" },
+                { display: "継続は力なり", kana: "けいぞくはちからなり", meaning: "小さな努力でも長く続ければ大きな力になること" },
+                { display: "七転び八起き", kana: "ななころびやおき", meaning: "何度失敗しても、そのたびに立ち上がって挑戦すること" },
+                { display: "晴耕雨読", kana: "せいこううどく", meaning: "晴れた日は外で働き、雨の日は家で読書をして穏やかに暮らすこと" },
+                { display: "試行錯誤", kana: "しこうさくご", meaning: "いろいろ試して失敗しながら、少しずつ正解に近づくこと" },
+                { display: "電光石火", kana: "でんこうせっか", meaning: "稲妻や火打ち石の光のように、動きが極めて速いこと" },
+                { display: "画竜点睛", kana: "がりょうてんせい", meaning: "最後の大事な仕上げを加えることで、全体が完成すること" },
+                { display: "危機一髪", kana: "ききいっぱつ", meaning: "髪の毛一本ほどの差で、危険な状態に陥りそうなこと" },
+                { display: "臥薪嘗胆", kana: "がしんしょうたん", meaning: "目的を成し遂げるため、長い間つらい思いをして努力すること" },
+                { display: "光陰矢の如し", kana: "こういんやのごとし", meaning: "月日の経つのは矢が飛ぶようにとても速いこと" },
+                { display: "急がば回れ", kana: "いそがばまわれ", meaning: "急ぐときこそ、危険な近道より安全な道を行く方が早いこと" },
+                { display: "塵も積もれば山となる", kana: "ちりもつもればやまとなる", meaning: "ごくわずかな物事でも、積み重なれば大きなものになること" },
+                { display: "猿も木から落ちる", kana: "さるもきからおちる", meaning: "どれほど得意な名人でも、たまには失敗することがあること" },
+                { display: "雨降って地固まる", kana: "あめふってじかたまる", meaning: "もめ事や困難のあとには、かえって良い状態になること" },
+                { display: "思い立ったが吉日", kana: "おもいたったがきちじつ", meaning: "何かを始めようと思ったその日が、一番良いスタートの日であること" },
+                { display: "好きこそ物の上手なれ", kana: "すきこそもののじょうずなれ", meaning: "好きなことなら熱心に取り組むので、自然と上達すること" },
+                { display: "能ある鷹は爪を隠す", kana: "のうあるたかはつめをかくす", meaning: "本当に実力のある人は、むやみに能力を見せびらかさないこと" },
+                { display: "井の中の蛙大海を知らず", kana: "いのなかのかわずたいかいをしらず", meaning: "自分の狭い世界しか知らないと、もっと広い世界の存在に気づけないこと" },
+                { display: "百聞は一見に如かず", kana: "ひゃくぶんはいっけんにしかず", meaning: "何度人から話を聞くよりも、一度自分の目で見る方がよくわかること" },
+                { display: "鉄は熱いうちに打て", kana: "てつはあついうちにうて", meaning: "何事も熱意や勢いがあるうちに行動し、学ぶべきであるという教え" },
+                { display: "備えあれば憂いなし", kana: "そなえあればうれいなし", meaning: "普段から準備をしていれば、いざという時も困らず安心できること" },
+                { display: "灯台下暗し", kana: "とうだいもとくらし", meaning: "身近にあることや自分のすぐ周りのことには、案外気づきにくいこと" },
+                { display: "情けは人の為ならず", kana: "なさけはひとのためならず", meaning: "人に親切にすれば、めぐりめぐって自分にも良いことが返ってくること" },
+                { display: "雲外蒼天", kana: "うんがいそうてん", meaning: "困難（雲）を乗り越えた先に、青く澄んだ空のように明るい未来があること" },
+                { display: "日進月歩", kana: "にっしんげっぽ", meaning: "日々、そして毎月のように絶えず進歩・発展し続けること" },
+                { display: "有言実行", kana: "ゆうげんじっこう", meaning: "口に出して言ったことを、必ず最後までやり遂げること" },
+                { display: "初志貫徹", kana: "しょしかんてつ", meaning: "最初に立てた志や目標を、最後まで諦めずに貫き通すこと" },
+                { display: "切磋琢磨", kana: "せっさたくま", meaning: "仲間同士で励まし合い、競い合って互いに成長し合うこと" },
+                { display: "十人十色", kana: "じゅうにんといろ", meaning: "人の考え方や好み、性格は人それぞれみんな違うこと" },
+                { display: "明鏡止水", kana: "めいきょうしすい", meaning: "曇りのない鏡や静かな水のように、澄み渡って落ち着いた心境のこと" }
+            ],
+            english: [
+                { display: "adventure", text: "adventure", meaning: "冒険（名詞）" },
+                { display: "challenge", text: "challenge", meaning: "挑戦・課題（名詞／動詞）" },
+                { display: "creative", text: "creative", meaning: "創造的な（形容詞）" },
+                { display: "discover", text: "discover", meaning: "発見する（動詞）" },
+                { display: "experience", text: "experience", meaning: "経験・体験（名詞）" },
+                { display: "future", text: "future", meaning: "未来・将来（名詞）" },
+                { display: "generate", text: "generate", meaning: "生み出す・生成する（動詞）" },
+                { display: "harmony", text: "harmony", meaning: "調和・ハーモニー（名詞）" },
+                { display: "imagine", text: "imagine", meaning: "想像する（動詞）" },
+                { display: "journey", text: "journey", meaning: "旅・道のり（名詞）" },
+                { display: "knowledge", text: "knowledge", meaning: "知識（名詞）" },
+                { display: "language", text: "language", meaning: "言語（名詞）" },
+                { display: "memory", text: "memory", meaning: "記憶・思い出（名詞）" },
+                { display: "network", text: "network", meaning: "ネットワーク・網（名詞）" },
+                { display: "optimize", text: "optimize", meaning: "最適化する（動詞）" },
+                { display: "passion", text: "passion", meaning: "情熱（名詞）" },
+                { display: "quality", text: "quality", meaning: "品質・質（名詞）" },
+                { display: "respect", text: "respect", meaning: "尊敬する（動詞／名詞）" },
+                { display: "success", text: "success", meaning: "成功（名詞）" },
+                { display: "technology", text: "technology", meaning: "科学技術（名詞）" },
+                { display: "universe", text: "universe", meaning: "宇宙（名詞）" },
+                { display: "victory", text: "victory", meaning: "勝利（名詞）" },
+                { display: "wonderful", text: "wonderful", meaning: "素晴らしい（形容詞）" },
+                { display: "ambition", text: "ambition", meaning: "大志・野心（名詞）" },
+                { display: "brilliant", text: "brilliant", meaning: "輝かしい・見事な（形容詞）" },
+                { display: "confidence", text: "confidence", meaning: "自信・信頼（名詞）" },
+                { display: "determine", text: "determine", meaning: "決心する・決定する（動詞）" },
+                { display: "efficiency", text: "efficiency", meaning: "効率（名詞）" },
+                { display: "flexible", text: "flexible", meaning: "柔軟な（形容詞）" },
+                { display: "gratitude", text: "gratitude", meaning: "感謝（名詞）" },
+                { display: "algorithm", text: "algorithm", meaning: "アルゴリズム・計算手順（名詞）" },
+                { display: "balance", text: "balance", meaning: "バランス・均衡（名詞）" },
+                { display: "community", text: "community", meaning: "地域社会・コミュニティ（名詞）" },
+                { display: "develop", text: "develop", meaning: "開発する・発展させる（動詞）" },
+                { display: "energy", text: "energy", meaning: "エネルギー・活力（名詞）" },
+                { display: "freedom", text: "freedom", meaning: "自由（名詞）" },
+                { display: "growth", text: "growth", meaning: "成長（名詞）" },
+                { display: "horizon", text: "horizon", meaning: "地平線・水平線（名詞）" },
+                { display: "inspire", text: "inspire", meaning: "インスピレーションを与える・励ます（動詞）" },
+                { display: "justice", text: "justice", meaning: "正義・公正（名詞）" },
+                { display: "kindness", text: "kindness", meaning: "親切・優しさ（名詞）" },
+                { display: "legend", text: "legend", meaning: "伝説（名詞）" },
+                { display: "miracle", text: "miracle", meaning: "奇跡（名詞）" },
+                { display: "nature", text: "nature", meaning: "自然・本質（名詞）" },
+                { display: "opportunity", text: "opportunity", meaning: "機会・チャンス（名詞）" },
+                { display: "progress", text: "progress", meaning: "進歩・前進（名詞）" },
+                { display: "rainbow", text: "rainbow", meaning: "虹（名詞）" },
+                { display: "strategy", text: "strategy", meaning: "戦略（名詞）" },
+                { display: "talent", text: "talent", meaning: "才能（名詞）" },
+                { display: "upgrade", text: "upgrade", meaning: "アップグレードする・向上させる（動詞）" }
+            ],
+            eng_sentence: [
+                { display: "Practice makes perfect.", text: "practice makes perfect.", meaning: "継続は力なり（練習すれば完璧になる）" },
+                { display: "Never give up.", text: "never give up.", meaning: "決してあきらめるな。" },
+                { display: "Time flies fast.", text: "time flies fast.", meaning: "時は経つのが早い。" },
+                { display: "Keep going forward.", text: "keep going forward.", meaning: "前へ進み続けよう。" },
+                { display: "Believe in yourself.", text: "believe in yourself.", meaning: "自分自身を信じろ。" },
+                { display: "Knowledge is power.", text: "knowledge is power.", meaning: "知識は力なり。" },
+                { display: "Good luck today.", text: "good luck today.", meaning: "今日は幸運を祈るよ。" },
+                { display: "Make it happen.", text: "make it happen.", meaning: "それを実現させよう。" },
+                { display: "Stay hungry, stay foolish.", text: "stay hungry, stay foolish.", meaning: "ハングリーであれ、愚か者であれ。" },
+                { display: "Every day is a new start.", text: "every day is a new start.", meaning: "毎日が新しいスタートだ。" },
+                { display: "Do your best.", text: "do your best.", meaning: "全力を尽くそう。" },
+                { display: "Dream big and work hard.", text: "dream big and work hard.", meaning: "大きな夢を持って努力しよう。" },
+                { display: "Coding is very fun.", text: "coding is very fun.", meaning: "プログラミングはとても楽しい。" },
+                { display: "Thank you for playing.", text: "thank you for playing.", meaning: "遊んでくれてありがとう。" },
+                { display: "You can do it.", text: "you can do it.", meaning: "あなたならできる。" },
+                { display: "No pain, no gain.", text: "no pain, no gain.", meaning: "苦労なくして得るものなし。" },
+                { display: "Action speaks louder than words.", text: "action speaks louder than words.", meaning: "行動は言葉よりも雄弁である。" },
+                { display: "Better late than never.", text: "better late than never.", meaning: "遅れてもやらないよりはまし。" },
+                { display: "Where there is a will, there is a way.", text: "where there is a will, there is a way.", meaning: "意志あるところに道は開ける。" },
+                { display: "Let us enjoy this moment.", text: "let us enjoy this moment.", meaning: "この瞬間を楽しもう。" },
+                { display: "Every mistake is a lesson.", text: "every mistake is a lesson.", meaning: "すべての失敗は学びになる。" },
+                { display: "Focus on your goal.", text: "focus on your goal.", meaning: "自分の目標に集中しよう。" },
+                { display: "Smile and the world smiles with you.", text: "smile and the world smiles with you.", meaning: "笑えば世界も一緒に笑ってくれる。" },
+                { display: "The future is in your hands.", text: "the future is in your hands.", meaning: "未来はあなたの手の中にある。" },
+                { display: "Learn something new every day.", text: "learn something new every day.", meaning: "毎日何か新しいことを学ぼう。" }
+            ],
+            // mondai.datが読み込めない場合にも使える検定用の内蔵問題
+            exam: [
+                { display: "情報を正確に扱うためには、内容を確認し、必要な部分を整理してから入力することが重要です。入力速度だけを追い求めず、誤字や脱字を減らす意識を持ちましょう。", kana: "じょうほうをせいかくにあつかうためにはないようをかくにんしひつようなぶぶんをせいりしてからにゅうりょくすることがじゅうようですにゅうりょくそくどだけをおいもとめずごじやだつじをへらすいしきをもちましょう" },
+                { display: "毎日の練習を続けるときは、短い時間でも集中して取り組むことが効果的です。自分の記録を振り返り、間違えやすい文字や苦手な言葉を確認して、次の練習に生かしましょう。", kana: "まいにちのれんしゅうをつづけるときはみじかいじかんでもしゅうちゅうしてとりくむことがこうかてきですじぶんのきろくをふりかえりまちがえやすいもじやにがてなことばをかくにんしてつぎのれんしゅうにいかしましょう" }
+            ]
+        };
+
+        // 同じディレクトリの mondai.dat(JSON)を読み込む。失敗時はHTML内蔵WORD_BANKをそのまま使用。
+        let questionDataLoaded = false;
+        let questionDataPromise = fetch("./mondai.dat", { cache: "no-store" })
+            .then(r => { if (!r.ok) throw new Error(`mondai.dat: HTTP ${r.status}`); return r.json(); })
+            .then(data => {
+                Object.entries(data.sections || data).forEach(([section, entries]) => {
+                    if (!Array.isArray(entries) || !entries.length) return;
+                    if (!WORD_BANK[section]) WORD_BANK[section] = [];
+                    WORD_BANK[section] = [...WORD_BANK[section], ...entries];
+                });
+                questionDataLoaded = true;
+                console.info("mondai.dat loaded");
+            })
+            .catch(err => { questionDataLoaded = true; console.warn("mondai.datを読み込めないため内蔵問題を使用します", err); });
+
+        /* =========================================================
+           2. 柔軟なローマ字変換マップ（複数入力対応）
+           ========================================================= */
+        const ROMA_MAP = {
+            "あ": ["a"], "い": ["i", "yi"], "う": ["u", "wu"], "え": ["e"], "お": ["o"],
+            "か": ["ka", "ca"], "き": ["ki"], "く": ["ku", "cu", "qu"], "け": ["ke"], "こ": ["ko", "co"],
+            "さ": ["sa"], "し": ["si", "shi", "ci"], "す": ["su"], "せ": ["se", "ce"], "そ": ["so"],
+            "た": ["ta"], "ち": ["ti", "chi"], "つ": ["tu", "tsu"], "て": ["te"], "と": ["to"],
+            "な": ["na"], "に": ["ni"], "ぬ": ["nu"], "ね": ["ne"], "の": ["no"],
+            "は": ["ha"], "ひ": ["hi"], "ふ": ["hu", "fu"], "へ": ["he"], "ほ": ["ho"],
+            "ま": ["ma"], "み": ["mi"], "む": ["mu"], "め": ["me"], "も": ["mo"],
+            "や": ["ya"], "ゆ": ["yu"], "よ": ["yo"],
+            "ら": ["ra"], "り": ["ri"], "る": ["ru"], "れ": ["re"], "ろ": ["ro"],
+            "わ": ["wa"], "を": ["wo"], "ん": ["nn", "n", "xn"],
+            "が": ["ga"], "ぎ": ["gi"], "ぐ": ["gu"], "げ": ["ge"], "ご": ["go"],
+            "ざ": ["za"], "じ": ["zi", "ji"], "ず": ["zu"], "ぜ": ["ze"], "ぞ": ["zo"],
+            "だ": ["da"], "ぢ": ["di"], "づ": ["du"], "で": ["de"], "ど": ["do"],
+            "ば": ["ba"], "び": ["bi"], "ぶ": ["bu"], "べ": ["be"], "ぼ": ["bo"],
+            "ぱ": ["pa"], "ぴ": ["pi"], "ぷ": ["pu"], "ぺ": ["pe"], "ぽ": ["po"],
+            "ぁ": ["xa", "la"], "ぃ": ["xi", "li"], "ぅ": ["xu", "lu"], "ぇ": ["xe", "le"], "ぉ": ["xo", "lo"],
+            "ゃ": ["xya", "lya"], "ゅ": ["xyu", "lyu"], "ょ": ["xyo", "lyo"],
+            "っ": ["xtu", "ltu", "xtsu", "ltsu"], "ー": ["-"],
+            "きゃ": ["kya"], "きゅ": ["kyu"], "きょ": ["kyo"],
+            "しゃ": ["sya", "sha"], "しゅ": ["syu", "shu"], "しょ": ["syo", "sho"],
+            "ちゃ": ["tya", "cha", "cya"], "ちゅ": ["tyu", "chu", "cyu"], "ちょ": ["tyo", "cho", "cyo"],
+            "にゃ": ["nya"], "にゅ": ["nyu"], "にょ": ["nyo"],
+            "ひゃ": ["hya"], "ひゅ": ["hyu"], "ひょ": ["hyo"],
+            "みゃ": ["mya"], "みゅ": ["myu"], "みょ": ["myo"],
+            "りゃ": ["rya"], "りゅ": ["ryu"], "りょ": ["ryo"],
+            "ぎゃ": ["gya"], "ぎゅ": ["gyu"], "ぎょ": ["gyo"],
+            "じゃ": ["zya", "ja", "jya"], "じゅ": ["zyu", "ju", "jyu"], "じょ": ["zyo", "jo", "jyo"],
+            "びゃ": ["bya"], "びゅ": ["byu"], "びょ": ["byo"],
+            "ぴゃ": ["pya"], "ぴゅ": ["pyu"], "ぴょ": ["pyo"],
+            "ふぁ": ["fa", "fwa"], "ふぃ": ["fi"], "ふぇ": ["fe"], "ふぉ": ["fo"],
+            "てぃ": ["ti", "thi"], "でぃ": ["di", "dhi"], "うぃ": ["wi"], "うぇ": ["we"], "うぉ": ["wo"],
+            "ヴ": ["vu"]
+        };
+
+        function tokenizeKana(kana) {
+            const list = [];
+            let i = 0;
+            while (i < kana.length) {
+                if (kana[i] === "っ" && i + 1 < kana.length) {
+                    const nextTwo = kana.slice(i + 1, i + 3);
+                    const nextOne = kana[i + 1];
+                    const nextPatterns = ROMA_MAP[nextTwo] || ROMA_MAP[nextOne];
+                    if (nextPatterns) {
+                        const doubled = nextPatterns
+                            .filter(p => /^[a-z]/.test(p) && !"aeiou".includes(p[0]))
+                            .map(p => p[0]);
+                        const unique = [...new Set([...doubled, "xtu", "ltu"])];
+                        list.push({ kana: "っ", patterns: unique });
+                        i++;
+                        continue;
+                    }
+                }
+                if (i + 1 < kana.length) {
+                    const two = kana.slice(i, i + 2);
+                    if (ROMA_MAP[two]) {
+                        list.push({ kana: two, patterns: ROMA_MAP[two] });
+                        i += 2;
+                        continue;
+                    }
+                }
+                const one = kana[i];
+                if (one === "ん") {
+                    const next = kana[i + 1] || "";
+                    const needDouble = next === "" || "あいうえおなにぬねのやゆよん".includes(next);
+                    list.push({ kana: "ん", patterns: needDouble ? ["nn", "xn"] : ["nn", "n", "xn"] });
+                } else if (ROMA_MAP[one]) {
+                    list.push({ kana: one, patterns: ROMA_MAP[one] });
+                } else {
+                    list.push({ kana: one, patterns: [one] });
+                }
+                i++;
+            }
+            return list;
+        }
+
+        /* =========================================================
+           3. Web Audio API（効果音・打鍵音3種切替）
+           ========================================================= */
+        let audioCtx = null;
+        let isMuted = false;
+        const SOUND_STYLES = ["CYBER", "MECH", "SPARK"];
+        let soundStyleIndex = 0;
+        // CC0のメカニカルキーボード録音。取得できない環境では従来のWeb Audio音源へ自動フォールバック。
+        const keySample = new Audio("./key.mp3");
+        keySample.preload = "auto";
+        keySample.load();
+        keySample.addEventListener("error", () => { if (!keySample.dataset.cdnTried) { keySample.dataset.cdnTried = "1"; keySample.src = "https://sfxmint.com/dl/office-keyboard-53.mp3"; keySample.load(); } });
+        let keySampleReady = false;
+        keySample.addEventListener("canplaythrough", () => { keySampleReady = true; }, { once: true });
+        keySample.addEventListener("error", () => { keySampleReady = false; });
+        let keySampleBusy = false;
+
+        function initAudio() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            if (audioCtx.state === "suspended") {
+                audioCtx.resume();
+            }
+        }
+
+        function cycleSoundStyle() {
+            initAudio();
+            soundStyleIndex = (soundStyleIndex + 1) % SOUND_STYLES.length;
+            const label = document.getElementById("sound-style-label");
+            if (label) label.textContent = SOUND_STYLES[soundStyleIndex];
+            playTypeSound(true);
+        }
+
+        function toggleMute() {
+            isMuted = !isMuted;
+            const btn = document.getElementById("mute-btn");
+            if (btn) btn.textContent = isMuted ? "🔇" : "🔊";
+        }
+
+        function playTypeSound(force = false) {
+            if ((isMuted && !force)) return;
+            if (!force && keySampleReady) {
+                try {
+                    keySample.pause();
+                    keySample.currentTime = Math.random() * Math.max(0, (keySample.duration || 4.8) - 0.18);
+                    keySample.volume = 0.42;
+                    const playPromise = keySample.play();
+                    if (playPromise && playPromise.catch) playPromise.catch(() => { keySampleReady = false; });
+                    setTimeout(() => keySample.pause(), 115);
+                    return;
+                } catch (_) { keySampleReady = false; }
+            }
+            if (!audioCtx) return;
+            const now = audioCtx.currentTime;
+            const style = SOUND_STYLES[soundStyleIndex];
+            const pitchBoost = Math.min(combo * 12, 360);
+
+            if (style === "CYBER") {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = "triangle";
+                osc.frequency.setValueAtTime(520 + pitchBoost, now);
+                osc.frequency.exponentialRampToValueAtTime(220, now + 0.045);
+                gain.gain.setValueAtTime(0.09, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(now);
+                osc.stop(now + 0.055);
+            } else if (style === "MECH") {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = "square";
+                osc.frequency.setValueAtTime(190 + pitchBoost * 0.2, now);
+                osc.frequency.exponentialRampToValueAtTime(80, now + 0.025);
+                gain.gain.setValueAtTime(0.06, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.03);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(now);
+                osc.stop(now + 0.035);
+            } else {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = "sine";
+                osc.frequency.setValueAtTime(980 + pitchBoost * 1.2, now);
+                osc.frequency.exponentialRampToValueAtTime(1400 + pitchBoost, now + 0.05);
+                gain.gain.setValueAtTime(0.08, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(now);
+                osc.stop(now + 0.075);
+            }
+        }
+
+        function playMissSound() {
+            if (isMuted || !audioCtx) return;
+            const now = audioCtx.currentTime;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = "sawtooth";
+            osc.frequency.setValueAtTime(160, now);
+            osc.frequency.linearRampToValueAtTime(110, now + 0.12);
+            gain.gain.setValueAtTime(0.08, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(now);
+            osc.stop(now + 0.14);
+        }
+
+        function playClearSound() {
+            if (isMuted || !audioCtx) return;
+            const now = audioCtx.currentTime;
+            [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = idx === 3 ? "triangle" : "sine";
+                osc.frequency.setValueAtTime(freq, now + idx * 0.032);
+                gain.gain.setValueAtTime(0.11, now + idx * 0.032);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.032 + 0.22);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(now + idx * 0.032);
+                osc.stop(now + idx * 0.032 + 0.24);
+            });
+        }
+
+        function playBonusSound() {
+            if (isMuted || !audioCtx) return;
+            const now = audioCtx.currentTime;
+            [987.77, 1318.51, 1567.98].forEach((freq, idx) => {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = "sine";
+                osc.frequency.setValueAtTime(freq, now + idx * 0.045);
+                gain.gain.setValueAtTime(0.1, now + idx * 0.045);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.045 + 0.25);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(now + idx * 0.045);
+                osc.stop(now + idx * 0.045 + 0.26);
+            });
+        }
+
+        function playFeverSound() {
+            if (isMuted || !audioCtx) return;
+            const now = audioCtx.currentTime;
+            [440, 554.37, 659.25, 880].forEach((freq, idx) => {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = "triangle";
+                osc.frequency.setValueAtTime(freq, now + idx * 0.05);
+                gain.gain.setValueAtTime(0.1, now + idx * 0.05);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.05 + 0.35);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(now + idx * 0.05);
+                osc.stop(now + idx * 0.05 + 0.36);
+            });
+        }
+
+        function playLevelUpSound() {
+            if (isMuted || !audioCtx) return;
+            const now = audioCtx.currentTime;
+            [523.25, 659.25, 783.99, 1046.5, 1318.51].forEach((freq, idx) => {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = "sine";
+                osc.frequency.setValueAtTime(freq, now + idx * 0.06);
+                gain.gain.setValueAtTime(0.12, now + idx * 0.06);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.06 + 0.4);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(now + idx * 0.06);
+                osc.stop(now + idx * 0.06 + 0.42);
+            });
+        }
+
+        /* =========================================================
+           4. パーティクル演出
+           ========================================================= */
+        const canvas = document.getElementById("particle-canvas");
+        const ctx = canvas ? canvas.getContext("2d") : null;
+        let particles = [];
+
+        function resizeCanvas() {
+            if (!canvas) return;
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener("resize", resizeCanvas);
+        resizeCanvas();
+
+        function spawnParticles(x, y, count = 12) {
+            if (!ctx) return;
+            const colors = ["#00f0ff", "#a855f7", "#ec4899", "#10b981", "#facc15"];
+            for (let i = 0; i < count; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const speed = 2 + Math.random() * 6;
+                particles.push({
+                    x,
+                    y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed,
+                    life: 1,
+                    size: 2 + Math.random() * 4,
+                    color: colors[Math.floor(Math.random() * colors.length)]
+                });
+            }
+        }
+
+        function animateParticles() {
+            if (ctx && canvas) {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                for (let i = particles.length - 1; i >= 0; i--) {
+                    const p = particles[i];
+                    p.x += p.vx;
+                    p.y += p.vy;
+                    p.vy += 0.12;
+                    p.life -= 0.025;
+                    if (p.life <= 0) {
+                        particles.splice(i, 1);
+                        continue;
+                    }
+                    ctx.globalAlpha = p.life;
+                    ctx.fillStyle = p.color;
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                ctx.globalAlpha = 1;
+            }
+            requestAnimationFrame(animateParticles);
+        }
+        animateParticles();
+
+        /* =========================================================
+           5. プレイヤーデータ（localStorage保存）
+           ========================================================= */
+        const STORAGE_KEY = "cyber_type_save_v1";
+        let playerData = {
+            level: 1,
+            xp: 0,
+            bestScore: 0,
+            bestWpm: 0
+        };
+
+        function loadPlayerData() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    playerData = { ...playerData, ...parsed };
+                }
+            } catch (e) {
+                console.warn("Save load failed:", e);
+            }
+            updateProfileUI();
+        }
+
+        function savePlayerData() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(playerData));
+            } catch (e) {
+                console.warn("Save write failed:", e);
+            }
+        }
+
+        function getTitleByLevel(lv) {
+            if (lv >= 30) return "GOD KEYBOARD";
+            if (lv >= 20) return "CYBER LEGEND";
+            if (lv >= 12) return "NEON MASTER";
+            if (lv >= 6) return "SPEED RUNNER";
+            if (lv >= 3) return "NET HACKER";
+            return "ROOKIE TYPER";
+        }
+
+        function getNeedXp(lv) {
+            return 200 + (lv - 1) * 120;
+        }
+
+        function updateProfileUI() {
+            const need = getNeedXp(playerData.level);
+            const pct = Math.min(100, Math.round((playerData.xp / need) * 100));
+            const setText = (id, val) => {
+                const el = document.getElementById(id);
+                if (el) el.textContent = val;
+            };
+            setText("home-level", `LV.${playerData.level}`);
+            setText("home-title", getTitleByLevel(playerData.level));
+            setText("home-xp-text", `${playerData.xp} / ${need} XP`);
+            const bar = document.getElementById("home-xp-bar");
+            if (bar) bar.style.width = `${pct}%`;
+            setText("home-best-score", playerData.bestScore.toLocaleString());
+            setText("home-best-wpm", playerData.bestWpm);
+        }
+
+        /* =========================================================
+           6. ゲーム状態管理・画面切り替え
+           ========================================================= */
+        let gameState = "home"; // home | countdown | play | result
+        let currentMode = "easy";
+        let maxTime = 60;
+        let timeLeft = 60;
+        let timerInterval = null;
+        let countdownInterval = null;
+
+        let score = 0;
+        let combo = 0;
+        let maxCombo = 0;
+        let correctKeys = 0;
+        let missKeys = 0;
+        let wordsCleared = 0;
+        let playStartTime = 0;
+
+        let currentWord = null;
+        let tokens = [];
+        let tokenIndex = 0;
+        let typedInToken = "";
+        let typedHistory = "";
+        let missedInCurrentWord = false;
+        let canAcceptExtraN = false;
+        let gauntletStage = 1; // 超腕試し用：1〜4
+        let keyTestCount = 0;
+        let keyTestKeys = new Set();
+        let examText = ""; let examStartedAt = 0; let examTyped = 0; let examGrade = "2級";
+        let duelChannel = null; let duelRoom = null; let duelIsHost = false;
+        let totalPhysicalKeys = 0; let sessionStartAt = 0; let lastTypedChars = 0; let classUsageRecorded = false;
+        function switchScreen(name) {
+            ["home", "countdown", "play", "result", "duel"].forEach(s => {
+                const el = document.getElementById(`screen-${s}`);
+                if (!el) return;
+                if (s === name) {
+                    el.classList.remove("hidden");
+                } else {
+                    el.classList.add("hidden");
+                }
+            });
+        }
+
+        function showComboPopup(text, color = "#00f0ff") {
+            const container = document.getElementById("typing-card");
+            if (!container) return;
+            const pop = document.createElement("div");
+            pop.className = "combo-pop absolute font-orbitron font-black text-xl sm:text-2xl pointer-events-none z-20";
+            pop.style.color = color;
+            pop.style.top = "18%";
+            pop.style.left = "50%";
+            pop.style.transform = "translateX(-50%)";
+            pop.style.textShadow = `0 0 14px ${color}`;
+            pop.textContent = text;
+            container.appendChild(pop);
+            setTimeout(() => pop.remove(), 900);
+        }
+
+        function selectCategory(cat) {
+            const tabs = ["game", "sentence", "english", "eng_sentence", "gauntlet", "exam", "keytest", "typetest", "duel"];
+            tabs.forEach(t => {
+                const el = document.getElementById(`tab-${t}`);
+                if (!el) return;
+                if (t === cat) {
+                    el.style.background = "var(--neon-primary)";
+                    el.classList.remove("text-slate-300", "text-amber-300");
+                    el.classList.add("text-slate-950");
+                } else {
+                    el.style.background = "";
+                    el.classList.remove("text-slate-950");
+                    el.classList.add(t === "gauntlet" ? "text-amber-300" : "text-slate-300");
+                }
+            });
+
+            const gameGrid = document.getElementById("cat-game");
+            const studyGrid = document.getElementById("cat-study");
+            if (!gameGrid || !studyGrid) return;
+
+            if (cat === "duel") { switchScreen("duel"); return; }
+            if (cat === "game") {
+                gameGrid.classList.remove("hidden");
+                gameGrid.classList.add("grid");
+                studyGrid.classList.add("hidden");
+                studyGrid.classList.remove("grid");
+            } else {
+                gameGrid.classList.add("hidden");
+                gameGrid.classList.remove("grid");
+                studyGrid.classList.remove("hidden");
+                studyGrid.classList.add("grid");
+
+                const btn = document.getElementById("study-start-btn");
+                const title = document.getElementById("study-title");
+                const desc = document.getElementById("study-desc");
+                const badge = document.getElementById("study-badge");
+                if (btn) btn.setAttribute("onclick", `startGame('${cat}')`);
+
+                if (cat === "sentence") {
+                    if (badge) badge.textContent = "SENTENCE / CULTURE";
+                    if (title) title.textContent = "📚 文章・教養モード";
+                    if (desc) desc.textContent = "ことわざ・四字熟語を意味と解説を見ながらタイピング！ノーミスクリアで秒数回復ボーナス付き。";
+                } else if (cat === "english") {
+                    if (badge) badge.textContent = "ENGLISH VOCAB";
+                    if (title) title.textContent = "🔤 英単語モード";
+                    if (desc) desc.textContent = "必須英単語を日本語訳を見ながらそのまま英語入力！語彙力とスピードを同時に鍛えよう。";
+                } else if (cat === "gauntlet") {
+                    if (badge) badge.textContent = "SKILL TEST / GAUNTLET";
+                    if (title) title.textContent = "🏆 超腕試し（総合試験）";
+                    if (desc) desc.textContent = "初級 → 中級 → 教養 → 上級の全4ステージを連続突破！クリア後にあなたのタイピング段位・称号を認定します。";
+                } else if (cat === "exam") {
+                    if (badge) badge.textContent = "MOCK CERTIFICATION";
+                    if (title) title.textContent = "📜 検定モード（模擬試験）";
+                    if (desc) desc.textContent = "5分間の文章入力試験。正確性・入力速度・ミス数を記録して結果を判定します。実在する検定の公式試験・認定ではありません。";
+                } else if (cat === "typetest") {
+                    if (badge) badge.textContent = "2:30 TYPE TEST";
+                    if (title) title.textContent = "⏱️ タイプテスト";
+                    if (desc) desc.textContent = "2分30秒でどれだけ正確に入力できるか挑戦。授業のウォームアップや自己記録更新におすすめ。";
+                } else if (cat === "keytest") {
+                    if (badge) badge.textContent = "KEYBOARD TEST";
+                    if (title) title.textContent = "⌨️ キーテストモード";
+                    if (desc) desc.textContent = "30秒間、Shift・Tab・CapsLockなどの特殊キーを含めて入力を検出します。";
+                } else {
+                    if (badge) badge.textContent = "ENGLISH PHRASE";
+                    if (title) title.textContent = "🌍 英文フレーズモード";
+                    if (desc) desc.textContent = "日常や名言で使える英文を和訳付きでタイピング！スペースやピリオドも正確に入力しよう。";
+                }
+            }
+        }
+
+        function startGame(mode) {
+            const classCode=localStorage.getItem('ct_student_class');
+            if(classCode){
+                const cfg=JSON.parse(localStorage.getItem('ct_class_'+classCode)||'null');
+                if(cfg && !cfg.modes.includes(mode)){alert('先生が許可していないモードです。');return;}
+                if(cfg){const day=new Date().toISOString().slice(0,10), usage=JSON.parse(localStorage.getItem('ct_usage_'+classCode)||'{}');const used=usage.day===day?(usage.seconds||0):0;if(used>=cfg.minutes*60){alert('本日の利用可能時間に達しました。先生に確認してください。');return;}}
+            }
+            if (!questionDataLoaded) { questionDataPromise.then(() => startGame(mode)); return; }
+            initAudio();
+            currentMode = mode;
+            classUsageRecorded = false;
+            gameState = "countdown";
+
+            if (mode === "easy" || mode === "normal") {
+                maxTime = 60;
+            } else if (mode === "hard") {
+                maxTime = 90;
+            } else if (mode === "sentence" || mode === "english" || mode === "eng_sentence") {
+                maxTime = 75;
+            } else if (mode === "gauntlet") {
+                maxTime = 90;
+                gauntletStage = 1;
+            } else if (mode === "exam") {
+                maxTime = 300; // 模擬検定：5分
+            } else if (mode === "keytest") {
+                maxTime = 30;
+            } else if (mode === "typetest") {
+                maxTime = 150;
+            } else {
+                maxTime = 12;
+            }
+
+            timeLeft = maxTime;
+            score = 0;
+            combo = 0;
+            maxCombo = 0;
+            correctKeys = 0;
+            missKeys = 0;
+            totalPhysicalKeys = 0; lastTypedChars = 0;
+            wordsCleared = 0;
+            document.body.classList.remove("fever-1", "fever-2");
+
+            clearInterval(timerInterval);
+            clearInterval(countdownInterval);
+
+            switchScreen("countdown");
+            let count = 3;
+            const numEl = document.getElementById("countdown-num");
+            if (numEl) numEl.textContent = count;
+
+            countdownInterval = setInterval(() => {
+                count--;
+                if (count > 0) {
+                    if (numEl) numEl.textContent = count;
+                    playTypeSound();
+                } else {
+                    clearInterval(countdownInterval);
+                    beginPlaying();
+                }
+            }, 650);
+        }
+
+        function beginPlaying() {
+            gameState = "play";
+            playStartTime = Date.now(); sessionStartAt = playStartTime;
+            switchScreen("play");
+            document.getElementById("exam-hud").classList.toggle("hidden", currentMode !== "exam");
+            document.getElementById("gauntlet-hud").classList.toggle("hidden", currentMode !== "gauntlet");
+            if (currentMode === "exam") { setupExamText(); }
+            if (currentMode === "keytest") {
+                currentWord = null; tokens = []; tokenIndex = 0;
+                document.getElementById("word-kana").textContent = "KEYBOARD INPUT TEST";
+                document.getElementById("word-display").textContent = "好きなキーを入力しよう";
+                document.getElementById("word-roma").textContent = "30秒間の入力を計測します";
+                document.getElementById("word-meaning").classList.add("hidden");
+                document.getElementById("keytest-panel").classList.remove("hidden");
+                document.getElementById("keytest-count").textContent = "0";
+                document.getElementById("keytest-last").textContent = "キー入力を待っています...";
+                document.getElementById("keytest-unique").textContent = "検出キー数：0";
+                keyTestCount = 0; keyTestKeys = new Set();
+            } else if (currentMode === "exam") {
+                document.getElementById("keytest-panel").classList.add("hidden");
+                currentWord = null; tokens = []; tokenIndex = 0; typedInToken = ""; typedHistory = "";
+                document.getElementById("word-kana").textContent = "2級 相当・長文課題";
+                document.getElementById("word-display").textContent = "上の文章を順番に入力してください";
+                document.getElementById("word-roma").textContent = "句読点・記号も正確に入力";
+                renderExamProgress();
+            } else {
+                document.getElementById("keytest-panel").classList.add("hidden");
+                nextWord();
+            }
+            updatePlayStats();
+
+            timerInterval = setInterval(() => {
+                timeLeft = Math.max(0, timeLeft - 0.1);
+                updateTimerUI();
+                if (timeLeft <= 0) {
+                    endGame();
+                }
+            }, 100);
+        }
+
+        function retryGame() {
+            startGame(currentMode);
+        }
+
+        function goHome() {
+            if(gameState === 'play') recordClassUsage();
+            clearInterval(timerInterval);
+            clearInterval(countdownInterval);
+            gameState = "home";
+            const keyPanel = document.getElementById("keytest-panel"); if (keyPanel) keyPanel.classList.add("hidden");
+            document.body.classList.remove("fever-1", "fever-2");
+            updateProfileUI();
+            switchScreen("home");
+        }
+
+        function updateTimerUI() {
+            const pct = Math.max(0, Math.min(100, (timeLeft / maxTime) * 100));
+            const bar = document.getElementById("time-bar");
+            const text = document.getElementById("time-text");
+            if (bar) bar.style.width = `${pct}%`;
+            if (text) text.textContent = timeLeft.toFixed(1);
+        }
+
+        function updatePlayStats() {
+            const setText = (id, val) => {
+                const el = document.getElementById(id);
+                if (el) el.textContent = val;
+            };
+            const elapsedMin = Math.max(0.01, (Date.now() - playStartTime) / 60000);
+            const wpm = Math.round((correctKeys / 5) / elapsedMin);
+            setText("play-score", score.toLocaleString());
+            setText("play-combo", combo);
+            setText("play-wpm", wpm);
+            setText("play-words", wordsCleared);
+        }
+
+        function nextWord() {
+            if (currentMode === "exam") return;
+            let pool = currentMode === "exam"
+                ? (WORD_BANK.exam && WORD_BANK.exam.length ? WORD_BANK.exam : WORD_BANK.hard)
+                : (WORD_BANK[currentMode] || WORD_BANK.easy);
+            if (currentMode === "survival") {
+                pool = [...WORD_BANK.easy, ...WORD_BANK.normal, ...WORD_BANK.hard];
+                maxTime = Math.max(6, 12 - wordsCleared * 0.25);
+                timeLeft = maxTime;
+            } else if (currentMode === "gauntlet") {
+                const newStage = wordsCleared < 4 ? 1 : wordsCleared < 8 ? 2 : wordsCleared < 12 ? 3 : 4;
+                if (newStage > gauntletStage) {
+                    gauntletStage = newStage;
+                    timeLeft = Math.min(maxTime, timeLeft + 5);
+                    playFeverSound();
+                    const names = ["", "基礎", "スピード", "教養", "最終関門"];
+                    showComboPopup(`STAGE ${gauntletStage}: ${names[gauntletStage]} +5s!`, "#facc15");
+                }
+                pool = gauntletStage === 1 ? WORD_BANK.easy
+                    : gauntletStage === 2 ? WORD_BANK.normal
+                    : gauntletStage === 3 ? WORD_BANK.sentence
+                    : WORD_BANK.hard;
+                const stageNames=["","基礎・初級","スピード・中級","教養・文章","最終関門・上級"];
+                const stageLabel=document.getElementById("gauntlet-stage-label"); if(stageLabel)stageLabel.textContent=`STAGE ${gauntletStage} / 4・${stageNames[gauntletStage]}`;
+                const count=document.getElementById("gauntlet-word-count"); if(count)count.textContent=`${wordsCleared} / 16`;
+                for(let i=1;i<=4;i++){const el=document.getElementById(`gauntlet-step-${i}`);if(el)el.style.background=i<=gauntletStage?"#fbbf24":"rgba(100,116,139,.5)";}
+            }
+            const pick = pool[Math.floor(Math.random() * pool.length)];
+            currentWord = pick;
+            missedInCurrentWord = false;
+
+            if (currentMode === "english" || currentMode === "eng_sentence") {
+                tokens = pick.text.split("").map(ch => ({ kana: ch, patterns: [ch] }));
+            } else {
+                tokens = tokenizeKana(pick.kana);
+            }
+            tokenIndex = 0;
+            typedInToken = "";
+            typedHistory = "";
+            canAcceptExtraN = false;
+            renderWord();
+        }
+
+        function renderWord() {
+            if (!currentWord) return;
+            const isEng = (currentMode === "english" || currentMode === "eng_sentence");
+            const kanaEl = document.getElementById("word-kana");
+            const displayEl = document.getElementById("word-display");
+            const romaEl = document.getElementById("word-roma");
+            const meaningEl = document.getElementById("word-meaning");
+
+            if (kanaEl) {
+                kanaEl.textContent = isEng
+                    ? (currentMode === "english" ? "ENGLISH WORD" : "ENGLISH PHRASE")
+                    : currentWord.kana;
+            }
+            if (displayEl) {
+                displayEl.textContent = currentWord.display;
+                displayEl.classList.toggle("text-2xl", currentMode === "sentence" || currentMode === "exam");
+                displayEl.classList.toggle("sm:text-3xl", currentMode === "sentence" || currentMode === "exam");
+                displayEl.classList.toggle("whitespace-pre-wrap", currentMode === "sentence" || currentMode === "exam");
+            }
+
+            if (meaningEl) {
+                if (currentWord.meaning) {
+                    meaningEl.textContent = `💡 意味：${currentWord.meaning}`;
+                    meaningEl.classList.remove("hidden");
+                } else {
+                    meaningEl.classList.add("hidden");
+                }
+            }
+
+            let remainingGuide = "";
+            for (let i = tokenIndex; i < tokens.length; i++) {
+                const tok = tokens[i];
+                if (i === tokenIndex) {
+                    const match = tok.patterns.find(p => p.startsWith(typedInToken)) || tok.patterns[0];
+                    remainingGuide += match.slice(typedInToken.length);
+                } else {
+                    remainingGuide += tok.patterns[0];
+                }
+            }
+
+            const firstChar = remainingGuide[0] || "";
+            const restChars = remainingGuide.slice(1);
+            if (romaEl) {
+                romaEl.innerHTML =
+                    `<span class="roma-typed">${typedHistory}</span>` +
+                    `<span class="roma-current">${firstChar === " " ? "␣" : firstChar}</span>` +
+                    `<span class="roma-untyped">${restChars}</span>`;
+            }
+        }
+
+        function setupExamText() {
+            const pool = WORD_BANK.exam || [];
+            const source = pool.filter(x => (x.display || "").length > 350);
+            const fallback = [`学校で新しいことを学ぶとき、最初から答えが分かっているとは限りません。教科書を読み、実際に試し、友達や先生と意見を交換することで、少しずつ理解が深まります。大切なのは、間違いを恐れずに考え続けることです。分からない言葉があれば辞書や資料で調べ、情報の出典も確認しましょう。インターネットには便利な情報がたくさんありますが、すべてが正しいとは限りません。公開された日付、書いた人、根拠となる資料を確かめる習慣を身につけると、安心して情報を活用できます。学習の記録を残し、昨日より一つでもできることが増えたら、その成長を大切にしてください！
+
+図書館は、本を借りるだけの場所ではありません。静かな環境で調べものをしたり、新聞や雑誌を読んだり、地域の歴史に触れたりできる場所です。資料を探すときは、題名だけで決めず、目次や索引も活用すると目的の情報を見つけやすくなります。また、読んだ内容を自分の言葉でまとめると、理解したことと、まだ分からないことがはっきりします。引用するときには、他人の文章と自分の考えを区別し、出典を明記しましょう。知識を共有するときも、相手に伝わる順序を考えることが重要です。小さな疑問を大切にし、学びを広げていきましょう。
+
+安全で快適なインターネット利用には、便利さと注意の両方が必要です。パスワードを使い回さず、推測されにくいものを設定し、利用できる場合は二段階認証も有効にしましょう。知らない相手から届いたリンクや添付ファイルは、すぐに開かず、送信元を確認してください。個人情報や位置情報を公開すると、思わぬ相手に伝わる可能性があります。写真や文章を投稿する前に、誰が見ることができるのかを考えましょう。困ったことが起きた場合は、一人で抱え込まず、信頼できる大人や管理者に相談してください。正しい知識を身につけ、周囲への思いやりを忘れずに利用することが大切です。最後まで落ち着いて、句読点や記号も含めて正確に入力してください！`];
+            examText = (source.length ? source[Math.floor(Math.random()*source.length)].display : fallback[Math.floor(Math.random()*fallback.length)]);
+            examGrade = examText.length > 700 ? "2級" : "3級";
+            // 文字数に応じて制限時間を算出。文字数が少ない課題ほど短く、長文ほど適切に延長。
+            maxTime = Math.max(180, Math.min(600, Math.ceil(examText.length * 0.62)));
+            timeLeft = maxTime; examStartedAt = Date.now(); examTyped = 0;
+            document.getElementById("exam-grade-label").textContent = `${examGrade} 相当`;
+            document.getElementById("exam-char-progress").textContent = `0 / ${examText.length} 字`;
+            document.getElementById("time-text").textContent = timeLeft.toFixed(1);
+            updateTimerUI();
+            tokens = examText.split("").map(ch => ({kana:ch, patterns:[ch]}));
+            tokenIndex = 0; typedInToken = ""; typedHistory = "";
+            document.getElementById("exam-paper").textContent = examText;
+            const examInput=document.getElementById("exam-input"); if(examInput){examInput.value=""; setTimeout(()=>examInput.focus(),80);}
+        }
+        function renderExamProgress() {
+            if (!examText) return;
+            const done = Math.min(tokenIndex, examText.length);
+            const paper = document.getElementById("exam-paper");
+            if (paper) {
+                const a = examText.slice(0,done), b = examText.slice(done,done+1), c = examText.slice(done+1);
+                paper.innerHTML = `<span class="done">${escapeHtml(a)}</span><span class="current">${escapeHtml(b)}</span><span class="pending">${escapeHtml(c)}</span>`;
+                const current = paper.querySelector('.current'); if (current) current.scrollIntoView({block:'nearest'});
+            }
+            document.getElementById("exam-char-progress").textContent = `${done} / ${examText.length} 字`;
+            document.getElementById("exam-progress-bar").style.width = `${done/examText.length*100}%`;
+        }
+        function escapeHtml(v) { return String(v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+        function handleExamKey(e) {
+            const expected = examText[tokenIndex];
+            if (expected == null) return;
+            if (e.key === expected || (expected.match(/[A-Z]/) && e.key.toUpperCase() === expected)) {
+                correctKeys++; examTyped++; tokenIndex++; score += 10; combo++; maxCombo = Math.max(maxCombo,combo); playTypeSound();
+                const card=document.getElementById('typing-card'); card.classList.remove('key-hit'); void card.offsetWidth; card.classList.add('key-hit');
+                renderExamProgress(); updatePlayStats();
+                if (tokenIndex >= examText.length) endGame();
+            } else {
+                missKeys++; combo=0; missedInCurrentWord=true; playMissSound();
+                const card=document.getElementById('typing-card'); card.classList.add('shake'); setTimeout(()=>card.classList.remove('shake'),220); updatePlayStats();
+            }
+        }
+
+        function acceptExamCommittedText(value) {
+            for (const ch of value) {
+                if (examText[tokenIndex] === ch) { tokenIndex++; examTyped++; correctKeys++; score += 10; combo++; maxCombo=Math.max(maxCombo,combo); playTypeSound(); }
+                else { missKeys++; combo=0; playMissSound(); }
+                if (tokenIndex >= examText.length) break;
+            }
+            renderExamProgress(); updatePlayStats(); if(tokenIndex>=examText.length) endGame();
+        }
+        document.addEventListener('DOMContentLoaded',()=>{
+            const input=document.getElementById('exam-input');
+            if(input){
+                input.addEventListener('compositionend',e=>{const v=e.data||''; if(v) acceptExamCommittedText(v); input.value='';});
+                input.addEventListener('keydown',e=>{if(e.key==='Enter')e.preventDefault();});
+            }
+        });
+
+        function recordClassUsage(){
+            if(classUsageRecorded || !sessionStartAt) return;
+            classUsageRecorded=true;
+            const code=localStorage.getItem('ct_student_class'); if(!code) return;
+            const day=new Date().toISOString().slice(0,10), old=JSON.parse(localStorage.getItem('ct_usage_'+code)||'{}');
+            const seconds=old.day===day?(old.seconds||0):0;
+            localStorage.setItem('ct_usage_'+code,JSON.stringify({day,seconds:seconds+Math.max(0,Math.round((Date.now()-sessionStartAt)/1000))}));
+        }
+        function endGame() {
+            recordClassUsage();
+            clearInterval(timerInterval);
+            gameState = "result";
+            document.body.classList.remove("fever-1", "fever-2");
+
+            const elapsedMin = Math.max(0.05, (Date.now() - playStartTime) / 60000);
+            const wpm = Math.round((correctKeys / 5) / elapsedMin);
+            const totalKeys = correctKeys + missKeys;
+            const acc = totalKeys > 0 ? Math.round((correctKeys / totalKeys) * 100) : 100;
+
+            let rank = "C";
+            if (score >= 4500 && acc >= 95) rank = "S+";
+            else if (score >= 3000 && acc >= 90) rank = "S";
+            else if (score >= 1800) rank = "A";
+            else if (score >= 900) rank = "B";
+
+            const gainedXp = Math.max(25, Math.round(score / 18) + wordsCleared * 5);
+            playerData.xp += gainedXp;
+            let leveledUp = false;
+            while (playerData.xp >= getNeedXp(playerData.level)) {
+                playerData.xp -= getNeedXp(playerData.level);
+                playerData.level++;
+                leveledUp = true;
+            }
+            if (score > playerData.bestScore) playerData.bestScore = score;
+            if (wpm > playerData.bestWpm) playerData.bestWpm = wpm;
+            savePlayerData();
+
+            const setText = (id, val) => {
+                const el = document.getElementById(id);
+                if (el) el.textContent = val;
+            };
+            setText("result-rank", rank);
+            setText("result-score", score.toLocaleString());
+            setText("result-wpm", wpm);
+            setText("result-acc", `${acc}%`);
+            setText("result-combo", maxCombo);
+            setText("result-total-keys", totalPhysicalKeys.toLocaleString());
+            setText("result-correct-keys", `${correctKeys.toLocaleString()} / ${totalPhysicalKeys.toLocaleString()}`);
+            setText("result-miss-rate", `${totalPhysicalKeys ? (missKeys / totalPhysicalKeys * 100).toFixed(1) : "0.0"}%`);
+            setText("result-keys-sec", `${(correctKeys / Math.max(1, (Date.now()-sessionStartAt)/1000)).toFixed(2)} key/s`);
+            const durationSec = Math.max(0, (Date.now()-sessionStartAt)/1000);
+            setText("result-duration", `${Math.floor(durationSec/60)}:${String(Math.floor(durationSec%60)).padStart(2,"0")}`);
+            setText("result-chars", examTyped || correctKeys);
+            setText("result-xp", `+${gainedXp} XP`);
+            setText("result-level", `LV.${playerData.level}`);
+
+            const gradeEl = document.getElementById("result-grade");
+            if (gradeEl) {
+                if (currentMode === "exam") {
+                    let grade = "不合格";
+                    const charsPerMin = examTyped / Math.max(0.01, durationSec/60);
+                    if (acc >= 98 && charsPerMin >= 300) grade = "1級 相当";
+                    else if (acc >= 97 && charsPerMin >= 240) grade = "準1級 相当";
+                    else if (acc >= 95 && charsPerMin >= 180) grade = "2級 相当";
+                    else if (acc >= 92 && charsPerMin >= 140) grade = "準2級 相当";
+                    else if (acc >= 90 && charsPerMin >= 100) grade = "3級 相当";
+                    else if (acc >= 85 && charsPerMin >= 70) grade = "4級 相当";
+                    gradeEl.textContent = `模擬判定：${grade}（独自基準・公式認定ではありません）`;
+                    gradeEl.classList.remove("hidden");
+                } else if (currentMode === "gauntlet") {
+                    let grade = "10級";
+                    if (wpm >= 110 && acc >= 97) grade = "免許皆伝・タイピング神";
+                    else if (wpm >= 90 && acc >= 95) grade = "達人・五段";
+                    else if (wpm >= 75 && acc >= 92) grade = "三段";
+                    else if (wpm >= 60 && acc >= 90) grade = "初段";
+                    else if (wpm >= 45) grade = "1級";
+                    else if (wpm >= 35) grade = "3級";
+                    else if (wpm >= 25) grade = "5級";
+                    gradeEl.textContent = `認定段位：${grade}（突破STAGE ${gauntletStage}/4）`;
+                    gradeEl.classList.remove("hidden");
+                } else {
+                    gradeEl.classList.add("hidden");
+                }
+            }
+
+            const lvBadge = document.getElementById("result-levelup");
+            if (lvBadge) {
+                if (leveledUp) {
+                    lvBadge.classList.remove("hidden");
+                    playLevelUpSound();
+                } else {
+                    lvBadge.classList.add("hidden");
+                }
+            }
+
+            switchScreen("result");
+        }
+
+        /* =========================================================
+           7. キー入力イベントハンドラ
+           ========================================================= */
+        window.addEventListener("keydown", (e) => {
+            if (gameState !== "play") return;
+            if (e.key === "Escape") { goHome(); return; }
+            if (e.ctrlKey || e.altKey || e.metaKey) return;
+            if (e.repeat) return;
+            totalPhysicalKeys++;
+            initAudio();
+            if (currentMode === "keytest") {
+                e.preventDefault();
+                keyTestCount++; keyTestKeys.add(e.code || e.key);
+                document.getElementById("keytest-count").textContent = keyTestCount.toLocaleString();
+                document.getElementById("keytest-last").textContent = `${e.key}  /  ${e.code || "Unknown"}`;
+                document.getElementById("keytest-unique").textContent = `検出キー数：${keyTestKeys.size}`;
+                correctKeys++; score += 10; combo++; maxCombo = Math.max(maxCombo, combo);
+                playTypeSound(); updatePlayStats(); return;
+            }
+            if (e.key === "Shift" || e.key === "Tab" || e.key === "CapsLock" || e.key === "Control" || e.key === "Alt" || e.key === "Meta") return;
+            e.preventDefault();
+            const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+            if (currentMode === "exam") { if (!e.isComposing && e.key === "Enter") e.preventDefault(); return; }
+            if (key.length !== 1) return;
+
+            const currentTok = tokens[tokenIndex];
+            if (!currentTok) return;
+
+            const attempt = typedInToken + key;
+            const matchedPattern = currentTok.patterns.find(p => p.startsWith(attempt));
+
+            if (matchedPattern) {
+                canAcceptExtraN = false;
+                correctKeys++;
+                combo++;
+                if (combo > maxCombo) maxCombo = combo;
+                score += 10 + Math.floor(combo / 5) * 5;
+                typedInToken = attempt;
+                typedHistory += key;
+
+                playTypeSound();
+
+                const card = document.getElementById("typing-card");
+                if (card) {
+                    card.classList.remove("key-hit");
+                    void card.offsetWidth;
+                    card.classList.add("key-hit");
+                    setTimeout(() => card.classList.remove("key-hit"), 110);
+                }
+
+                if (combo === 20) {
+                    document.body.classList.add("fever-1");
+                    playFeverSound();
+                    showComboPopup("FEVER! 20 COMBO", "#00f0ff");
+                } else if (combo === 50) {
+                    document.body.classList.add("fever-2");
+                    playFeverSound();
+                    showComboPopup("OVERDRIVE! 50 COMBO", "#ec4899");
+                }
+
+                if (currentTok.patterns.includes(typedInToken)) {
+                    // 「ん」を n 1回で確定させた直後は、追加の n を1回だけ許可する
+                    if (currentTok.kana === "ん" && typedInToken === "n") {
+                        canAcceptExtraN = true;
+                    }
+                    tokenIndex++;
+                    typedInToken = "";
+                }
+
+                if (tokenIndex >= tokens.length) {
+                    wordsCleared++;
+                    score += 100 + combo * 5;
+
+                    if (!missedInCurrentWord && !["survival", "exam", "keytest", "typetest"].includes(currentMode)) {
+                        const bonusSec = (currentMode === "hard" || currentMode === "eng_sentence") ? 2.5 : 1.5;
+                        timeLeft = Math.min(maxTime, timeLeft + bonusSec);
+                        showComboPopup(`PERFECT +${bonusSec}s!`, "#10b981");
+                        playBonusSound();
+                    }
+
+                    playClearSound();
+                    spawnParticles(window.innerWidth / 2, window.innerHeight / 2, 28);
+                    nextWord();
+                } else {
+                    renderWord();
+                }
+                updatePlayStats();
+            } else if (canAcceptExtraN && key === "n") {
+                // 「ん」を n 1回で進んだ直後の2回目の n を受け入れる
+                canAcceptExtraN = false;
+                correctKeys++;
+                typedHistory += key;
+                playTypeSound();
+                renderWord();
+                updatePlayStats();
+            } else {
+                canAcceptExtraN = false;
+                missKeys++;
+                missedInCurrentWord = true;
+                combo = 0;
+                document.body.classList.remove("fever-1", "fever-2");
+                playMissSound();
+
+                const card = document.getElementById("typing-card");
+                if (card) {
+                    card.classList.add("shake");
+                    setTimeout(() => card.classList.remove("shake"), 220);
+                }
+
+                if (currentMode === "survival") {
+                    endGame();
+                    return;
+                }
+                updatePlayStats();
+            }
+        });
+
+        // Settings / Material You / device theme
+        function openSettings(){ document.getElementById('settings-overlay').classList.remove('hidden'); }
+        function closeSettings(){ document.getElementById('settings-overlay').classList.add('hidden'); }
+        function applyThemeSettings(){
+            const theme=document.getElementById('theme-select').value, material=document.getElementById('material-you-toggle').checked;
+            localStorage.setItem('ct_theme',theme); localStorage.setItem('ct_material',material?'1':'0');
+            document.body.classList.toggle('material-you',material);
+            const light=theme==='light'||(theme==='system'&&window.matchMedia('(prefers-color-scheme: light)').matches);
+            document.body.classList.toggle('theme-light',light);
+        }
+        (function initTheme(){ const t=localStorage.getItem('ct_theme')||'system'; document.getElementById('theme-select').value=t; document.getElementById('material-you-toggle').checked=localStorage.getItem('ct_material')==='1'; applyThemeSettings(); window.matchMedia('(prefers-color-scheme: light)').addEventListener?.('change',()=>{if(document.getElementById('theme-select').value==='system')applyThemeSettings();}); })();
+        async function sha256(v){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');}
+        async function activateEducationOption(){
+            const code=document.getElementById('edu-product-code').value.trim();
+            if(await sha256(code)==='3ee272d0973c68f942097ff648c969d68876cfa35d777ed60f1e65dadb65b971') document.getElementById('edu-role-panel').classList.remove('hidden');
+            else alert('プロダクトコードが正しくありません。');
+        }
+        function openTeacherConsole(){document.getElementById('teacher-console').classList.remove('hidden');document.getElementById('student-join-panel').classList.add('hidden');}
+        function openStudentJoin(){document.getElementById('student-join-panel').classList.remove('hidden');document.getElementById('teacher-console').classList.add('hidden');}
+        function generateClassCode(){const code=Array.from({length:16},()=>Math.floor(Math.random()*10)).join('');document.getElementById('teacher-class-code').textContent=code;localStorage.setItem('ct_pending_class_code',code);}
+        async function saveTeacherSettings(){
+            const code=localStorage.getItem('ct_pending_class_code'); if(!code){alert('先に16桁コードを発行してください。');return;}
+            const modes=[...document.getElementById('edu-modes').selectedOptions].map(x=>x.value), minutes=Math.max(1,Math.min(480,Number(document.getElementById('edu-minutes').value)||30)), password=document.getElementById('edu-password').value;
+            if(!password){alert('管理パスワードを設定してください。');return;}
+            const passwordHash=await sha256(password);
+            localStorage.setItem('ct_class_'+code,JSON.stringify({modes,minutes,passwordHash,created:Date.now()}));alert('このブラウザにクラス設定を保存しました。生徒側も同じブラウザ環境でのみ接続できます。');
+        }
+        function joinClassroom(){const code=document.getElementById('student-class-code').value.trim();const cfg=localStorage.getItem('ct_class_'+code);if(!/^\d{16}$/.test(code)||!cfg){document.getElementById('student-class-status').textContent='コードが見つかりません。この試作では同じブラウザ内で発行されたコードのみ利用できます。';return;}localStorage.setItem('ct_student_class',code);document.getElementById('student-class-status').textContent='管理を開始しました。許可モードと時間制限が適用されます。';}
+        async function leaveClassroom(){const code=localStorage.getItem('ct_student_class');const cfg=code&&JSON.parse(localStorage.getItem('ct_class_'+code)||'null');if(!cfg){alert('管理中のクラスがありません。');return;}if(await sha256(document.getElementById('student-exit-password').value)!==cfg.passwordHash){alert('管理パスワードが違います。');return;}localStorage.removeItem('ct_student_class');document.getElementById('student-class-status').textContent='管理を終了しました。';}
+        // 8桁ルームコード：BroadcastChannelによる同一ブラウザ内の試験実装
+        function createDuelRoom(){
+            const nickname=(document.getElementById('duel-nickname').value||'ホスト').trim().slice(0,12);duelRoom=String(Math.floor(10000000+Math.random()*90000000));duelIsHost=true;
+            duelChannel=new BroadcastChannel('cybertype-duel-'+duelRoom);duelChannel.onmessage=e=>{if(e.data?.type==='join'){if(duelRoomPlayers.length<8&&!duelRoomPlayers.includes(e.data.name))duelRoomPlayers.push(e.data.name);renderDuelPlayers();duelChannel.postMessage({type:'roster',players:duelRoomPlayers});}};
+            duelRoomPlayers=[nickname];document.getElementById('duel-room-code').textContent=duelRoom;document.getElementById('duel-room-panel').classList.remove('hidden');renderDuelPlayers();
+        }
+        let duelRoomPlayers=[];
+        function renderDuelPlayers(){document.getElementById('duel-player-list').textContent=`参加者 ${duelRoomPlayers.length}/8：${duelRoomPlayers.join('、')}`;}
+        function joinDuelRoom(){const code=prompt('ホストから受け取った8桁コードを入力');if(!/^\d{8}$/.test(code||''))return alert('8桁のコードを入力してください。');const name=(document.getElementById('duel-nickname').value||'ゲスト').trim().slice(0,12);duelRoom=code;duelIsHost=false;duelChannel=new BroadcastChannel('cybertype-duel-'+code);duelChannel.onmessage=e=>{if(e.data?.type==='roster')document.getElementById('duel-room-status').textContent=`参加者：${e.data.players.join('、')}`;if(e.data?.type==='start')startGame(e.data.rule);};duelChannel.postMessage({type:'join',name});document.getElementById('duel-room-panel').classList.remove('hidden');document.getElementById('duel-room-code').textContent=code;document.getElementById('duel-room-status').textContent='参加リクエストを送信しました。';}
+        function startDuelFromRoom(){if(!duelIsHost||!duelChannel)return;const rule=document.getElementById('duel-rule').value;duelChannel.postMessage({type:'start',rule});startGame(rule);}
+
+        window.selectCategory = selectCategory;
+        window.startGame = startGame;
+        window.retryGame = retryGame;
+        window.goHome = goHome;
+        window.cycleSoundStyle = cycleSoundStyle;
+        window.toggleMute = toggleMute;
+        window.openSettings=openSettings; window.closeSettings=closeSettings; window.applyThemeSettings=applyThemeSettings;
+        window.activateEducationOption=activateEducationOption; window.openTeacherConsole=openTeacherConsole; window.openStudentJoin=openStudentJoin;
+        window.generateClassCode=generateClassCode; window.saveTeacherSettings=saveTeacherSettings; window.joinClassroom=joinClassroom; window.leaveClassroom=leaveClassroom;
+        window.createDuelRoom=createDuelRoom; window.joinDuelRoom=joinDuelRoom; window.startDuelFromRoom=startDuelFromRoom;
+
+        loadPlayerData();
+    </script>
+<script src="./online/firebase-config.js"></script>
+<script src="./online/key-clips.js"></script>
+<script src="./online/app.js"></script>
+</body>
+</html>
